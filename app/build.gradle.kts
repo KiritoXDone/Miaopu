@@ -99,7 +99,7 @@ android {
 
 dependencies {
     // Resolved to the submodule in settings.gradle.kts, not GitHub Packages.
-    val miuixVersion = "0.9.5-beta01"
+    val miuixVersion = "0.9.5-rc03"
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     implementation("androidx.navigationevent:navigationevent-compose:1.2.0")
@@ -107,7 +107,7 @@ dependencies {
     implementation("top.yukonga.miuix.kmp:miuix-ui:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-nav:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-glass:$miuixVersion")
-    implementation("top.yukonga.miuix.kmp:miuix-glass-icons:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-preference:$miuixVersion")
     implementation("io.coil-kt.coil3:coil-compose:3.5.0")
     implementation("io.coil-kt.coil3:coil-gif:3.5.0")

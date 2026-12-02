@@ -306,19 +306,6 @@ class MiaopuViewModel(
         if (match != null) openMatch(match)
     }
 
-    fun openStage(match: MatchSummary, stage: RatingStage, stageNumber: Int) {
-        stageViewports.remove(stageViewportKey(match, stage))
-        navigator?.push(
-            AppScreen.Stage(
-                match = match.toRoute(),
-                stage = stage.toRoute(),
-                stageNumber = stageNumber,
-                returnToStagePicker = true,
-            ),
-        )
-        loadStageRating(match, stage)
-    }
-
     fun openComments(target: RatingTarget) {
         publishCommentJob?.cancel()
         publishCommentGate.invalidate()

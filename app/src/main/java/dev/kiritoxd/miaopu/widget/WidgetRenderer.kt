@@ -74,8 +74,11 @@ internal object WidgetRenderer {
             views.setViewPadding(R.id.widget_host, horizontal / 2, vertical / 2,
                 horizontal - horizontal / 2, vertical - vertical / 2)
         }
-        views.setOnClickPendingIntent(R.id.widget_root, WidgetIntents.open(context, id))
-        views.setOnClickPendingIntent(R.id.widget_open, WidgetIntents.open(context, id))
+        val openSchedule = WidgetIntents.open(context, id)
+        val featuredMatch = if (wide) null else state.matches.firstOrNull()
+        val openDetails = featuredMatch?.let { WidgetIntents.open(context, id, it) } ?: openSchedule
+        views.setOnClickPendingIntent(R.id.widget_root, openSchedule)
+        views.setOnClickPendingIntent(R.id.widget_open, openDetails)
         views.setOnClickPendingIntent(R.id.widget_refresh, WidgetIntents.refresh(context, id))
         views.setViewVisibility(R.id.widget_open, if (largeFont) View.GONE else View.VISIBLE)
         val refreshing = refreshStatus == WidgetRefreshStatus.RUNNING
@@ -89,7 +92,7 @@ internal object WidgetRenderer {
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
         val stale = state.failed || !online || state.updatedAt > 0 && now - state.updatedAt >= 30 * 60_000L
         val footer = widgetFooterText(refreshStatus, state.failed, online, stale, updated,
-            sportLabel = if (wide) null else state.matches.firstOrNull()?.sportLabel)
+            sportLabel = featuredMatch?.sportLabel)
         views.setTextViewText(R.id.widget_footer, footer)
         views.setContentDescription(R.id.widget_footer, if (stale) "$footer，显示上次获取的赛程，更新时间 $updated" else footer)
         val empty = state.matches.isEmpty()
@@ -141,18 +144,18 @@ internal object WidgetRenderer {
             views.setViewVisibility(R.id.widget_match_content, if (empty) View.GONE else View.VISIBLE)
             views.setViewVisibility(R.id.widget_status, if (empty) View.INVISIBLE else View.VISIBLE)
             views.setViewVisibility(R.id.widget_competition, if (empty || contentHeight < 155 || largeFont) View.GONE else View.VISIBLE)
-            state.matches.firstOrNull()?.let { match ->
+            featuredMatch?.let { match ->
                 views.setTextViewText(R.id.widget_status, if (match.live) "● ${match.status}" else if (match.terminal) match.status else "${SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format(Date(match.startsAt))}")
                 views.textColor(context, R.id.widget_status, if (match.live) R.color.widget_accent else R.color.widget_secondary)
                 views.setTextViewText(R.id.widget_competition, match.competition.ifBlank { match.name })
-                views.setTextViewText(R.id.widget_score, match.scoreLabel())
-                views.setTextViewTextSize(R.id.widget_score, TypedValue.COMPLEX_UNIT_SP, if (compact || match.scoreLabel().length > 6) 18f else 24f)
+                val score = match.scoreLabel()
+                views.setTextViewText(R.id.widget_score, score)
+                views.setTextViewTextSize(R.id.widget_score, TypedValue.COMPLEX_UNIT_SP, if (compact || score.length > 6) 18f else 24f)
                 bindTeams(context, views, match, false)
-                views.setOnClickPendingIntent(R.id.widget_match_content, WidgetIntents.open(context, id, match))
-                views.setOnClickPendingIntent(R.id.widget_status, WidgetIntents.open(context, id, match))
-                views.setOnClickPendingIntent(R.id.widget_competition, WidgetIntents.open(context, id, match))
-                views.setOnClickPendingIntent(R.id.widget_open, WidgetIntents.open(context, id, match))
-                views.setContentDescription(R.id.widget_match_content, description(match, now))
+                views.setOnClickPendingIntent(R.id.widget_match_content, openDetails)
+                views.setOnClickPendingIntent(R.id.widget_status, openDetails)
+                views.setOnClickPendingIntent(R.id.widget_competition, openDetails)
+                views.setContentDescription(R.id.widget_match_content, description(match, now, score))
             }
         }
         return views
@@ -166,13 +169,12 @@ internal object WidgetRenderer {
             else -> match.widgetTime(now)
         })
         views.textColor(context, R.id.widget_row_status, if (match.live) R.color.widget_accent else R.color.widget_text)
-        views.setInt(R.id.widget_row_status, "setMaxLines", 1)
-        views.setViewVisibility(R.id.widget_row_sport, View.VISIBLE)
         views.setTextViewText(R.id.widget_row_sport, match.sportLabel)
-        views.setTextViewText(R.id.widget_row_score, match.scoreLabel())
-        if (match.scoreLabel().length > 6) views.setTextViewTextSize(R.id.widget_row_score, TypedValue.COMPLEX_UNIT_SP, 12f)
+        val score = match.scoreLabel()
+        views.setTextViewText(R.id.widget_row_score, score)
+        if (score.length > 6) views.setTextViewTextSize(R.id.widget_row_score, TypedValue.COMPLEX_UNIT_SP, 12f)
         bindTeams(context, views, match, true)
-        views.setContentDescription(R.id.widget_row, description(match, now))
+        views.setContentDescription(R.id.widget_row, description(match, now, score))
         views.setOnClickPendingIntent(R.id.widget_row, WidgetIntents.open(context, id, match))
         return views
     }
@@ -206,8 +208,8 @@ internal object WidgetRenderer {
         }
     }
 
-    private fun description(match: WidgetMatch, now: Long) =
-        "${match.sportLabel}，${match.competition}，${match.dateTimeLabel(now)}，${match.teams.joinToString(" 对 ") { it.name }.ifBlank { match.name }}，${match.status}，${match.scoreLabel()}，查看比赛详情"
+    private fun description(match: WidgetMatch, now: Long, score: String) =
+        "${match.sportLabel}，${match.competition}，${match.dateTimeLabel(now)}，${match.teams.joinToString(" 对 ") { it.name }.ifBlank { match.name }}，${match.status}，$score，查看比赛详情"
 
     private fun RemoteViews.textColor(context: Context, viewId: Int, color: Int) {
         if (Build.VERSION.SDK_INT >= 31) setColor(viewId, "setTextColor", color)

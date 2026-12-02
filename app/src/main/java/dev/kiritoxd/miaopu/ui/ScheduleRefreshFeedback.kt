@@ -7,12 +7,12 @@ internal class ScheduleRefreshFeedback(private val onMessage: (String) -> Unit) 
     private val requests = TargetRequestGate()
 
     fun begin(esports: List<Esport>): (Esport, Boolean) -> Unit {
-        val token = requests.begin("schedule-refresh")
+        val token = requests.begin()
         val pending = esports.toMutableSet()
         val total = pending.size
         var failures = 0
         return complete@{ esport, succeeded ->
-            if (!requests.isCurrent(token) || !pending.remove(esport)) return@complete
+            if (!pending.remove(esport)) return@complete
             if (!succeeded) failures++
             if (pending.isEmpty() && requests.complete(token)) {
                 onMessage(when (failures) {

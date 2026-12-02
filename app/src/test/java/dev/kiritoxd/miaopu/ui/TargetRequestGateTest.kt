@@ -8,7 +8,7 @@ class TargetRequestGateTest {
     @Test
     fun `invalidating a target rejects its late completion`() {
         val gate = TargetRequestGate()
-        val old = gate.begin("player-a")
+        val old = gate.begin()
 
         gate.invalidate()
 
@@ -19,8 +19,8 @@ class TargetRequestGateTest {
     @Test
     fun `an old completion cannot clear the next target`() {
         val gate = TargetRequestGate()
-        val old = gate.begin("player-a")
-        val current = gate.begin("player-b")
+        val old = gate.begin()
+        val current = gate.begin()
 
         assertFalse(gate.complete(old))
         assertTrue(gate.isCurrent(current))
@@ -28,10 +28,10 @@ class TargetRequestGateTest {
     }
 
     @Test
-    fun `a repeated request for the same target gets a new generation`() {
+    fun `a repeated request for the same target gets a fresh token`() {
         val gate = TargetRequestGate()
-        val old = gate.begin("player-a")
-        val current = gate.begin("player-a")
+        val old = gate.begin()
+        val current = gate.begin()
 
         assertFalse(gate.complete(old))
         assertTrue(gate.isCurrent(current))

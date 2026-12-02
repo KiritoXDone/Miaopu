@@ -324,7 +324,7 @@ class MiaopuViewModel(
         moreCommentsJob?.cancel()
         commentPaginationError = null
         isLoadingMoreComments = true
-        val token = commentPaginationGate.begin(targetKey)
+        val token = commentPaginationGate.begin()
         moreCommentsJob = viewModelScope.launch {
             try {
                 val result = adapter.getComments(target, cursor)
@@ -372,7 +372,7 @@ class MiaopuViewModel(
         lastCommentSubmissionSucceeded = false
         isPublishingComment = true
         val targetKey = target.key
-        val token = publishCommentGate.begin(targetKey)
+        val token = publishCommentGate.begin()
         publishCommentJob = viewModelScope.launch {
             try {
                 if (content.isEmpty()) {

@@ -15,7 +15,7 @@ class CommentListKeyTest {
     @Test fun missingIdsKeepDistinctCommentsAndDeduplicateRepeatedPages() {
         val first = comment("", "first")
         val second = comment("", "second")
-        val merged = mergeCommentsByHeat(listOf(first), listOf(first, second))
+        val merged = mergeComments(listOf(first), listOf(first, second))
         assertEquals(listOf(first, second), merged)
         assertEquals(2, merged.map { it.listKey }.distinct().size)
     }

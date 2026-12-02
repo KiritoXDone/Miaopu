@@ -25,14 +25,14 @@ class StablePresentationTest {
     @Test fun commentSelectionTravelsWithItsPreparedOrder() {
         val old = comment("old", 1)
         val new = comment("new", 2)
-        val page = CommentPage(listOf(old, new), 2, null, false, listOf(old))
+        val withoutId = comment("", 3)
+        val page = CommentPage(listOf(old, new), 2, null, false, listOf(withoutId, old))
         val hot = prepareCommentFeed(page, 0)
         val latest = prepareCommentFeed(page, 1)
         assertEquals(0, hot.order)
-        assertEquals(listOf("old", "new"), hot.comments.map { it.id })
+        assertEquals(listOf(withoutId, old, new), hot.comments)
         assertEquals(1, latest.order)
         assertEquals(listOf("new", "old"), latest.comments.map { it.id })
-        assertEquals(listOf("old", "new"), hot.comments.map { it.id })
     }
 
     private fun comment(id: String, time: Long) = HupuComment(

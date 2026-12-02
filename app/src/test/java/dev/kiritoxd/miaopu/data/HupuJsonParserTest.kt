@@ -157,10 +157,9 @@ class HupuJsonParserTest {
 
         assertEquals(
             listOf("hot-1", "hot-2", "c1"),
-            mergeCommentsByHeat(
+            mergeComments(
                 hottest + hottest.first(),
                 regular,
-                officialHotOrder = listOf("hot-1", "hot-2"),
             ).map { it.id },
         )
     }
@@ -172,7 +171,7 @@ class HupuJsonParserTest {
 
         assertEquals(
             listOf("first", "later"),
-            mergeCommentsByHeat(listOf(original), listOf(incoming)).map { it.id },
+            mergeComments(listOf(original), listOf(incoming)).map { it.id },
         )
     }
 

@@ -6,7 +6,7 @@ import dev.kiritoxd.miaopu.data.CommentPage
 import dev.kiritoxd.miaopu.data.HupuAdapter
 import dev.kiritoxd.miaopu.data.HupuComment
 import dev.kiritoxd.miaopu.data.RatingTarget
-import dev.kiritoxd.miaopu.data.mergeCommentsByHeat
+import dev.kiritoxd.miaopu.data.mergeComments
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -63,7 +63,7 @@ internal class CommentRepliesController(
                     latest.copy(
                         state = LoadState.Ready(
                             next.copy(
-                                comments = mergeCommentsByHeat(current.comments, next.comments),
+                                comments = mergeComments(current.comments, next.comments),
                                 totalCount = maxOf(current.totalCount, next.totalCount),
                             ),
                         ),

@@ -27,7 +27,7 @@ import dev.kiritoxd.miaopu.data.RatingStage
 import dev.kiritoxd.miaopu.data.RatingTarget
 import dev.kiritoxd.miaopu.data.Schedule
 import dev.kiritoxd.miaopu.data.StageRatingDetail
-import dev.kiritoxd.miaopu.data.mergeCommentsByHeat
+import dev.kiritoxd.miaopu.data.mergeComments
 import dev.kiritoxd.miaopu.data.isNewerVersion
 import dev.kiritoxd.miaopu.widget.WidgetUpdates
 import kotlinx.coroutines.CoroutineStart
@@ -333,13 +333,13 @@ class MiaopuViewModel(
                 if (result.status == AdapterStatus.SUCCESS && result.data != null) {
                     val next = result.data
                     val merged = withContext(Dispatchers.Default) {
-                        mergeCommentsByHeat(current.comments, next.comments)
+                        mergeComments(current.comments, next.comments)
                     }
                     commentState = LoadState.Ready(
                         next.copy(
                             comments = merged,
                             totalCount = maxOf(current.totalCount, next.totalCount),
-                            hottestComments = (commentState as? LoadState.Ready)?.value?.hottestComments ?: current.hottestComments,
+                            hottestComments = current.hottestComments,
                         ),
                     )
                 } else {

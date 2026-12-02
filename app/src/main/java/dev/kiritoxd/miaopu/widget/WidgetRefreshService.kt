@@ -68,11 +68,9 @@ class WidgetRefreshService : JobService() {
                         }
                     }.awaitAll()
                 }
-                WidgetRenderer.renderAll(this@WidgetRefreshService)
+                val matches = WidgetRenderer.renderAll(this@WidgetRefreshService)
                 try {
-                    if (WidgetLogoStore(this@WidgetRefreshService).load(store.state(System.currentTimeMillis()).matches)) {
-                        WidgetRenderer.renderAll(this@WidgetRefreshService)
-                    }
+                    WidgetLogoStore(this@WidgetRefreshService).load(matches)
                 } catch (_: IOException) {
                     // Score data is still usable when a thumbnail cannot be stored.
                 }

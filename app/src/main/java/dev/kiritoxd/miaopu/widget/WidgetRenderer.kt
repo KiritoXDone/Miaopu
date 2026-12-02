@@ -33,13 +33,15 @@ internal object WidgetRenderer {
             }
     }
 
-    suspend fun renderAll(context: Context) = withContext(Dispatchers.IO) {
+    suspend fun renderAll(context: Context): List<WidgetMatch> = withContext(Dispatchers.IO) {
         renderMutex.withLock {
+            val widgets = ids(context)
+            if (widgets.isEmpty()) return@withLock emptyList()
             val now = System.currentTimeMillis()
             val state = WidgetScheduleStore(context).state(now)
             val refreshStatus = WidgetRefreshService.status(context)
             val manager = AppWidgetManager.getInstance(context)
-            ids(context).forEach { (id, wide) ->
+            widgets.forEach { (id, wide) ->
                 val options = manager.getAppWidgetOptions(id)
                 val largeFont = context.resources.configuration.fontScale > 1.3f
                 val views = responsiveWidgetViews(options, wide) { width, height ->
@@ -47,6 +49,7 @@ internal object WidgetRenderer {
                 }
                 manager.updateAppWidget(id, views)
             }
+            state.matches
         }
     }
 

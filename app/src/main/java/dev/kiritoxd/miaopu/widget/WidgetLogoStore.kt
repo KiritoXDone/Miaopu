@@ -33,13 +33,15 @@ internal class WidgetLogoStore(private val context: Context) {
     }
 
     suspend fun load(matches: List<WidgetMatch>): Boolean = withContext(Dispatchers.IO) {
+        if (matches.isEmpty()) return@withContext false
         loadMutex.withLock {
             directory.mkdirs()
             val changed = coroutineScope {
                 matches.flatMap { it.teams }.mapNotNull { it.logoUrl }
                     .filter { it.startsWith("https://") }.distinct().take(12).map { url ->
                         async {
-                            if (fileFor(url).isFile) return@async false
+                            val destination = fileFor(url)
+                            if (destination.isFile) return@async false
                             withTimeoutOrNull(8_000) {
                                 val result = SingletonImageLoader.get(context).execute(
                                     ImageRequest.Builder(context).data(url).size(96).allowHardware(false).build(),
@@ -49,8 +51,8 @@ internal class WidgetLogoStore(private val context: Context) {
                                 // Atomically replace a complete thumbnail; never expose a partial PNG to a renderer.
                                 val temporary = File.createTempFile("logo", ".tmp", directory)
                                 try {
-                                    temporary.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                                    val destination = fileFor(url)
+                                    val encoded = temporary.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                                    if (!encoded) return@withTimeoutOrNull false
                                     temporary.renameTo(destination).also { saved ->
                                         if (saved) synchronized(bitmaps) { bitmaps.put(cacheKey(destination), bitmap) }
                                     }

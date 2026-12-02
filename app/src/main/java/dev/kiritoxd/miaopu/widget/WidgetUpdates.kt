@@ -18,8 +18,7 @@ internal object WidgetUpdates {
         val app = context.applicationContext
         val worker = queue ?: WidgetRenderQueue(scope) {
             try {
-                WidgetRenderer.renderAll(app)
-                val matches = WidgetScheduleStore(app).state(System.currentTimeMillis()).matches
+                val matches = WidgetRenderer.renderAll(app)
                 if (WidgetLogoStore(app).load(matches)) WidgetRenderer.renderAll(app)
             } catch (cancelled: CancellationException) {
                 throw cancelled

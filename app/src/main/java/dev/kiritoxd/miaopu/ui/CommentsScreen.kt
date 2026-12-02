@@ -43,8 +43,7 @@ fun CommentsScreen(viewModel: MiaopuViewModel, target: RatingTarget) {
     val openReplies: (HupuComment) -> Unit = { comment ->
         replyImmediately = false
         replyParent = comment
-        val key = "sheet:${comment.id}"
-        if (viewModel.commentReplies.entry(key) == null) viewModel.commentReplies.toggle(target, comment, key)
+        viewModel.commentReplies.open(target, comment.id)
     }
     Scaffold(containerColor = MiuixTheme.colorScheme.surface, modifier = Modifier.imePadding(), topBar = {
         SmallTopAppBar(title = "选手评分", navigationIcon = {

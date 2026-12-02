@@ -27,7 +27,8 @@ internal fun PlayerCommentCard(comment: HupuComment, actions: CommentActionsCont
         insideMargin = PaddingValues(14.dp), cornerRadius = 18.dp, showIndication = true,
         onClick = onReply, onLongPress = commentCopyAction(comment.content)) {
         CommentRow(comment, actions = actions, onLike = onLike)
-        if (comment.previewReplies.isNotEmpty() || actions.replyCount(comment) > 0) {
+        val replyCount = maxOf(actions.replyCount(comment), comment.previewReplies.size)
+        if (replyCount > 0) {
             Column(Modifier.padding(start = 44.dp, top = 7.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
                 .background(MiuixTheme.colorScheme.surface)
                 .clickable(role = Role.Button, onClick = onReplies).padding(10.dp),
@@ -37,7 +38,7 @@ internal fun PlayerCommentCard(comment: HupuComment, actions: CommentActionsCont
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("查看全部 ${maxOf(actions.replyCount(comment), comment.previewReplies.size)} 条回复", fontSize = 12.sp, color = MiuixTheme.colorScheme.primary)
+                    Text("查看全部 $replyCount 条回复", fontSize = 12.sp, color = MiuixTheme.colorScheme.primary)
                     Icon(MiaopuIcons.ChevronRight, null, Modifier.size(14.dp), tint = MiuixTheme.colorScheme.primary)
                 }
             }
@@ -85,6 +86,3 @@ internal fun CommentRow(comment: HupuComment, root: HupuComment? = null, actions
         }
     }
 }
-
-internal fun shouldShowReplyToggle(replyCount: Int, hasPreview: Boolean, expanded: Boolean): Boolean =
-    expanded || replyCount > 1 || (replyCount == 1 && !hasPreview)

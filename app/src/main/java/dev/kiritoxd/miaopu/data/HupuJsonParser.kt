@@ -328,7 +328,7 @@ object HupuJsonParser {
         )
     }
 
-    private fun parseComments(comments: JSONArray?): List<HupuComment> = buildList {
+    private fun parseComments(comments: JSONArray?, firstOnly: Boolean = false): List<HupuComment> = buildList {
         if (comments == null) return@buildList
         for (index in 0 until comments.length()) {
             val comment = comments.optJSONObject(index) ?: continue
@@ -346,41 +346,21 @@ object HupuJsonParser {
                     lightCount = comment.optInt("lightCount", 0),
                     imageUrls = media.filter { it.type.isNullOrBlank() || it.type == "IMAGE" }.map { it.url },
                     replyCount = comment.optInt("descendantCount", comment.optInt("subCommentCount", 0)),
-                    previewReplies = parseComments(comment.optJSONArray("subCommentList")).take(1),
+                    previewReplies = parseComments(comment.optJSONArray("subCommentList"), firstOnly = true),
                     parentCommentId = comment.stringOrNull("parentCommentId")?.takeUnless { it == "0" },
                     parentAuthor = comment.stringOrNull("parentCommentUserName"),
                     authorId = comment.stringOrNull("commentUserId"),
                     badge = comment.optJSONObject("commentUserTakeBadge")?.toCommentBadge(),
-                    certificationIconUrl = comment.stringOrNull("commentUserCertIcon"),
-                    ornamentIconUrl = comment.stringOrNull("commentUserOrnamentIcon"),
-                    userLabel = comment.stringOrNull("userLabel"),
                     hasLight = comment.optBoolean("hasLight", false),
-                    hasBlack = comment.optBoolean("hasBlack", false),
-                    blackCount = comment.optInt("blackCount", 0),
-                    lightScore = comment.optDouble("lightScore", 0.0),
                     publishTime = comment.optLongOrNull("publishTime"),
                     media = media,
-                    ancillaryMedia = comment.optJSONArray("commentAncillaryContents").commentMedia(),
                     parentAuthorId = comment.stringOrNull("parentCommentUserId"),
-                    parentAvatarUrl = comment.stringOrNull("parentCommentUserHeadImg"),
                     parentContent = comment.stringOrNull("parentCommentContent")?.let(::cleanComment),
                     parentCanSee = comment.optBooleanOrNull("parentCommentCanSee"),
                     parentDeleted = comment.optBoolean("parentCommentDeleteFlag", false),
-                    parentMedia = comment.optJSONArray("parentCommentContentImages").commentMedia(),
-                    parentAncillaryMedia = comment.optJSONArray("parentCommentAncillaryContents").commentMedia(),
-                    parentBadge = comment.optJSONObject("parentCommentUserBadge")?.toCommentBadge(),
-                    parentCertificationIconUrl = comment.stringOrNull("parentCommentUserCertIcon"),
-                    parentOrnamentIconUrl = comment.stringOrNull("parentCommentUserOrnamentIcon"),
-                    commentKey = comment.stringOrNull("commentKey"),
-                    contentDigest = comment.stringOrNull("contentDigest"),
-                    commentType = comment.stringOrNull("commentType"),
-                    aiType = comment.stringOrNull("aiType"),
-                    occasionText = comment.stringOrNull("commentOccasionText"),
-                    prompt = comment.stringOrNull("commentPrompt"),
-                    chosenTags = comment.optJSONArray("chosenTags").jsonValuesAsStrings(),
-                    highlightTexts = comment.optJSONArray("highlightTextList").jsonValuesAsStrings(),
                 ),
             )
+            if (firstOnly) break
         }
     }
 
@@ -396,7 +376,7 @@ object HupuJsonParser {
         if (isNull(name)) null else optString(name).takeUnless { it.isBlank() || it == "null" }
 
     private fun JSONArray.stringOrNull(index: Int): String? =
-        if (index >= length() || isNull(index)) null else optString(index).takeUnless { it.isBlank() || it == "null" }
+        if (isNull(index)) null else optString(index).takeUnless { it.isBlank() || it == "null" }
 
     private fun JSONArray?.objectStringValues(name: String): List<String> = buildList {
         val values = this@objectStringValues ?: return@buildList
@@ -432,14 +412,6 @@ object HupuJsonParser {
         }
     }
 
-    private fun JSONArray?.jsonValuesAsStrings(): List<String> = buildList {
-        val values = this@jsonValuesAsStrings ?: return@buildList
-        for (index in 0 until values.length()) {
-            if (values.isNull(index)) continue
-            values.opt(index)?.toString()?.takeUnless { it == "null" }?.let(::add)
-        }
-    }
-
     private fun JSONObject.toCommentBadge(): CommentBadge? {
         val badge = CommentBadge(
             id = stringOrNull("badgeId"),
@@ -463,7 +435,7 @@ object HupuJsonParser {
                 buildList {
                     for (index in 0 until values.length()) {
                         val value = values.opt(index) ?: continue
-                        add(if (value is JSONObject) value.toString() else value.toString())
+                        add(value.toString())
                     }
                 },
             )
@@ -471,16 +443,16 @@ object HupuJsonParser {
     }
 
     private fun JSONObject.optLongOrNull(name: String): Long? =
-        if (isNull(name) || !has(name)) null else runCatching { getLong(name) }.getOrNull()
+        if (isNull(name)) null else runCatching { getLong(name) }.getOrNull()
 
     private fun JSONObject.optIntOrNull(name: String): Int? =
-        if (isNull(name) || !has(name)) null else runCatching { getInt(name) }.getOrNull()
+        if (isNull(name)) null else runCatching { getInt(name) }.getOrNull()
 
     private fun JSONObject.optBooleanOrNull(name: String): Boolean? =
-        if (isNull(name) || !has(name)) null else runCatching { getBoolean(name) }.getOrNull()
+        if (isNull(name)) null else runCatching { getBoolean(name) }.getOrNull()
 
     private fun JSONArray.optLongOrNull(index: Int): Long? =
-        if (index >= length() || isNull(index)) null else runCatching { getLong(index) }.getOrNull()
+        if (isNull(index)) null else runCatching { getLong(index) }.getOrNull()
 
     private fun JSONObject.firstArrayString(name: String): String? = optJSONArray(name)?.stringOrNull(0)
 

@@ -117,6 +117,17 @@ class HupuJsonParserTest {
     }
 
     @Test
+    fun `comment preview keeps the first valid reply without truncating the page`() {
+        val page = HupuJsonParser.comments("""{"data":{"comments":[
+            {"commentId":"root","subCommentList":[null,{"commentId":"first"},{"commentId":"second"}]},
+            {"commentId":"other"}
+        ]}}""")
+
+        assertEquals(listOf("root", "other"), page.comments.map { it.id })
+        assertEquals(listOf("first"), page.comments.first().previewReplies.map { it.id })
+    }
+
+    @Test
     fun `hottest comment parser reads official array response`() {
         val comments = HupuJsonParser.hottestComments(HOTTEST_COMMENTS_JSON)
 

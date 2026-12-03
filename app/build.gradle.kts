@@ -99,7 +99,7 @@ android {
 
 dependencies {
     // Resolved to the submodule in settings.gradle.kts, not GitHub Packages.
-    val miuixVersion = "0.9.5-rc03"
+    val miuixVersion = "0.9.5-rc04"
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
     implementation("androidx.navigationevent:navigationevent-compose:1.2.0")

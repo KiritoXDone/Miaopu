@@ -1,125 +1,105 @@
-<div align="center">
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/banner-dark.png">
+<img src="docs/screenshots/banner.png" alt="喵扑 · Miaopu">
+</picture>
+</p>
 
-# 喵扑
+<p align="center">
+<b>简洁、专注的 Android 第三方虎扑赛事评分客户端</b><br>
+<sub>基于 Kotlin、Jetpack Compose 与 Miuix · 支持 Android 7.0+、赛事订阅与桌面小部件</sub>
+</p>
 
-Android 第三方虎扑赛事评分客户端
+<p align="center">
+<a href="https://github.com/KiritoXDone/Miaopu/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/KiritoXDone/Miaopu?style=flat-square&color=E60012&label=Release&logo=github&logoColor=white"></a>
+<a href="https://github.com/KiritoXDone/Miaopu/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/KiritoXDone/Miaopu/ci.yml?branch=main&style=flat-square&color=E60012&label=CI&logo=githubactions&logoColor=white"></a>
+<a href="#安装"><img alt="Android 7.0+" src="https://img.shields.io/badge/Android-7.0%2B-E60012?style=flat-square&logo=android&logoColor=white"></a>
+<a href="LICENSE"><img alt="License GPL-3.0" src="https://img.shields.io/badge/License-GPL--3.0-E60012?style=flat-square"></a>
+</p>
 
-[下载应用](https://github.com/KiritoXDone/Miaopu/releases/latest) · [应用截图](#应用截图) · [问题反馈](https://github.com/KiritoXDone/Miaopu/issues)
+<p align="center">
+<a href="https://github.com/KiritoXDone/Miaopu/releases/latest">下载</a> ｜ <a href="changelog.md">更新日志</a> ｜ <a href="https://github.com/KiritoXDone/Miaopu/issues">问题反馈</a> ｜ <a href="#从源码构建">本地构建</a>
+</p>
 
-</div>
+## 赛程与订阅
 
-## 简介
+涵盖英雄联盟、王者荣耀、无畏契约、CS2、绝地求生、篮球、足球等电竞与体育项目。首页汇总已订阅赛事的赛况、比分与评分人数，赛事页提供按项目切换的完整赛程与赛程搜索；订阅管理位于 **我的 → 赛事订阅**，支持分类筛选、搜索与调整订阅顺序。
 
-喵扑专注于电竞与体育赛事的赛程、选手评分和赛事讨论，涵盖英雄联盟、无畏契约、CS2、篮球、足球等项目。用户可按关注的赛事订阅内容，查看比赛结果、各局选手表现及虎扑社区讨论。
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/schedule-dark.png">
+<img src="docs/screenshots/schedule.png" alt="近期赛程汇总、完整赛程与赛事订阅管理">
+</picture>
+</p>
 
-## 下载与使用
+## 赛事评分与社区讨论
 
-在 [Releases](https://github.com/KiritoXDone/Miaopu/releases/latest) 下载 APK，支持 **Android 7.0 及以上**版本。
+比赛详情支持按局次与队伍查看选手表现，同步展示全场评分、技术统计与对应局次趣评。选手详情提供 5 档评分分布与虎扑热评、最新评论排序，支持多层回复、长按复制完整评论正文、点赞与取消点赞。
 
-赛事订阅位于 **我的 → 赛事订阅**，支持搜索、分类筛选和调整订阅顺序。首页汇总已订阅项目的比赛，赛事页提供完整赛程与搜索入口。
+浏览赛程、评分与评论无需登录；参与评分、发表评论、回复或点赞时，在 **我的** 中登录虎扑账号即可。
 
-比赛详情可按局次和队伍查看选手表现；有全场评分或技术统计的比赛，会展示对应内容。选手详情包含评分分布和评论，评论可按最热或最新排序，支持多层回复、点赞与取消点赞。
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/rating-dark.png">
+<img src="docs/screenshots/rating.png" alt="比赛详情与全场评分、技术统计、选手评分分布与热门评论">
+</picture>
+</p>
 
-浏览赛程、评分和评论无需登录。参与评分、发表评论、回复或点赞需在 **我的** 中登录虎扑账号。应用更新可通过 **我的 → 检查更新** 获取。
+## 桌面小部件
 
-桌面提供 **2×2 单场赛况**与 **4×2 近期赛程**两种小部件，跟随应用内的赛事订阅。可在系统的小部件列表中添加，点击比赛查看详情，点击刷新按钮更新数据。
+内置 **4×2 近期赛程**与 **2×2 单场赛况**两种桌面小部件，自动跟随应用内的赛事订阅并适配系统大字体。可直接从系统小部件列表添加，点击比赛直达详情，点击刷新按钮即时更新赛况。
 
-## 应用截图
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/widgets-dark.png">
+<img src="docs/screenshots/widgets.png" alt="4×2 近期赛程与 2×2 单场赛况桌面小部件">
+</picture>
+</p>
 
-<table>
-  <tr>
-    <th>首页 · 赛程汇总</th>
-    <th>赛事 · 完整赛程</th>
-    <th>赛事搜索</th>
-  </tr>
-  <tr>
-    <td><a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="260" alt="首页：汇总已订阅项目的比赛、比分和状态"></a></td>
-    <td><a href="docs/screenshots/events.png"><img src="docs/screenshots/events.png" width="260" alt="完整赛程：切换赛事项目并浏览各日期的比赛"></a></td>
-    <td><a href="docs/screenshots/search.png"><img src="docs/screenshots/search.png" width="260" alt="赛事搜索：按 JDG 战队名称筛选赛程"></a></td>
-  </tr>
-  <tr>
-    <th>比赛详情 · 全场评分</th>
-    <th>比赛数据 · 分局统计</th>
-    <th>选手评分 · 分布与评论</th>
-  </tr>
-  <tr>
-    <td><a href="docs/screenshots/match.png"><img src="docs/screenshots/match.png" width="260" alt="比赛详情：JDG 对阵 FUT 的比分、全场评分及小局与队伍切换"></a></td>
-    <td><a href="docs/screenshots/stats.png"><img src="docs/screenshots/stats.png" width="260" alt="比赛数据：全场与分局切换、双方选手的技术统计"></a></td>
-    <td><a href="docs/screenshots/player.png"><img src="docs/screenshots/player.png" width="260" alt="选手评分：jkuro 的评分分布、我的评分与热门评论"></a></td>
-  </tr>
-  <tr>
-    <th>评论 · 多层回复</th>
-    <th>赛事订阅</th>
-    <th>我的喵扑</th>
-  </tr>
-  <tr>
-    <td><a href="docs/screenshots/replies.png"><img src="docs/screenshots/replies.png" width="260" alt="评论详情：回复面板中的多层关系、评论内容和点赞数"></a></td>
-    <td><a href="docs/screenshots/subscriptions.png"><img src="docs/screenshots/subscriptions.png" width="260" alt="赛事订阅：按分类管理已订阅的电竞与体育项目"></a></td>
-    <td><a href="docs/screenshots/profile.png"><img src="docs/screenshots/profile.png" width="260" alt="我的喵扑：登录状态、订阅管理、检查更新与关于入口"></a></td>
-  </tr>
-</table>
+## 界面与自定义
 
-<details>
-  <summary>查看回复输入界面</summary>
-  <p>点击具体评论可打开回复输入区，引用原评论并唤起键盘。</p>
-  <a href="docs/screenshots/compose.png"><img src="docs/screenshots/compose.png" width="300" alt="回复输入界面：原评论引用、正文输入区、发送按钮与键盘"></a>
-</details>
+采用 Miuix 原生组件、导航与 HyperOS 4 风格图标，自适应系统明暗主题；在 **我的** 页面可自由切换底栏样式，支持经典、悬浮、仅图标悬浮、液态玻璃与 OS4 玻璃五种外观。
 
-### 桌面小部件
+## 安装
 
-<table>
-  <tr>
-    <th>4×2 · 近期赛程</th>
-    <th>2×2 · 单场赛况</th>
-  </tr>
-  <tr>
-    <td><a href="docs/screenshots/widget-4x2.png"><img src="docs/screenshots/widget-4x2.png" width="520" alt="4×2 小组件：比赛时间、对阵队伍与赛况"></a></td>
-    <td><a href="docs/screenshots/widget-2x2.png"><img src="docs/screenshots/widget-2x2.png" width="260" alt="2×2 小组件：单场比赛时间、赛事与对阵队伍"></a></td>
-  </tr>
-</table>
+前往 [Releases](https://github.com/KiritoXDone/Miaopu/releases/latest) 下载。项目源码完全开源，正式版由 GitHub Actions 在推送版本标签后从源码公开构建并签名，随包附带 SHA-256 校验文件；应用内可通过 **我的 → 检查更新** 获取最新版本。
 
-## 反馈与贡献
+| 版本 | 包名 | 系统要求 | 说明 |
+| --- | --- | --- | --- |
+| **正式版** | `dev.kiritoxd.miaopu` | Android 7.0+ | GitHub Release 分发，附带 `.apk.sha256` 校验文件 |
+| **测试版（Debug）** | `dev.kiritoxd.miaopu.debug` | Android 7.0+ | 应用名为「喵扑测试版」，本地构建可与正式版共存 |
 
-问题反馈和功能建议请提交至 [Issues](https://github.com/KiritoXDone/Miaopu/issues)。问题报告请附上应用版本、Android 版本、相关赛事及复现步骤，必要时提供截图，并隐去个人信息。
+## 从源码构建
 
-欢迎通过 Pull Request 参与项目。较大的改动建议先通过 Issue 讨论。
+项目使用 Kotlin、Jetpack Compose 与 Miuix，构建环境需要 **JDK 21**、**Android SDK 37.2** 与 **Build Tools 37.0.0**。Miuix 固定在上游源码子模块提交，无需配置 GitHub Packages 凭据。
 
-## 本地构建
-
-项目使用 Kotlin、Jetpack Compose 和 Miuix。构建环境需要 JDK 21、Android SDK 37.2 与 Build Tools 37.0.0。
-
-```bash
+```sh
 git clone --recurse-submodules https://github.com/KiritoXDone/Miaopu.git
 cd Miaopu
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-已有检出可运行 `git submodule update --init --recursive`。Miuix 固定在上游源码子模块的提交，无需 GitHub Packages 凭据。
+已有检出可运行 `git submodule update --init --recursive`。调试包输出至 `app/build/outputs/apk/debug/app-debug.apk`。
 
-测试版 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`，应用名称为“喵扑测试版”，可与正式版共存。
+发布正式版前需同步更新 [app/build.gradle.kts](app/build.gradle.kts) 中的版本号与 [changelog.md](changelog.md) 顶部对应的 `## <版本号>` 段落，可通过 `python3 scripts/release_notes.py <版本号>` 在本地预览提取结果。
 
-## 发布版本
+## 贡献
 
-发布前更新 `app/build.gradle.kts` 的版本号，并在根目录 [changelog.md](changelog.md) 顶部添加 `## <版本号>` 段落及本次更新说明。版本标题必须与 Git 标签、`versionName` 完全一致，例如 `## 2.3.5`。
+- 欢迎提交 [Issue](https://github.com/KiritoXDone/Miaopu/issues) 与 Pull Request；报告问题请附上应用版本、Android 版本、相关赛事与复现步骤。
+- **提交截图或日志前，请务必隐去个人账号信息**。
+- **较大的功能改动建议先通过 Issue 讨论**，确认方向后再实现。
 
-推送版本标签后，Release workflow 会提取该版本段落，构建并签名 APK，再一次性创建包含说明、APK 和 SHA-256 校验文件的 Release。缺少对应段落、重复版本或空说明会在构建前报错；发布说明只包含当前版本，不包含其他版本记录。
+## 许可与致谢
 
-可在本地预览提取结果：`python3 scripts/release_notes.py 2.3.5`。
+- Copyright (c) 2026 KiritoXDone。本项目原创代码采用 [GNU General Public License v3.0](LICENSE)（`GPL-3.0-only`）授权；第三方依赖遵循各自许可证。
+- 喵扑是独立的第三方项目，与虎扑官方无隶属关系。虎扑赛事数据、用户评论以及截图中的头像、队标等第三方内容不属于本项目授权范围，权利归各自权利人所有。
+- 感谢虎扑及其社区用户提供的赛事内容与讨论，感谢 [Miuix](https://github.com/compose-miuix-ui/miuix)、Jetpack Compose、Coil 等开源项目，并感谢 [LINUX DO](https://linux.do/) 社区的交流与分享。
 
-## 致谢
+## Star History
 
-感谢虎扑及其社区用户提供的赛事内容与讨论，以及 Miuix、Jetpack Compose、Coil 等开源项目。
-
-感谢 [LINUX DO](https://linux.do/) 社区的交流与分享。
-
-## 开源协议
-
-Copyright (c) 2026 KiritoXDone
-
-本项目原创代码采用 [GNU General Public License v3.0](LICENSE)（`GPL-3.0-only`）授权。
-
-第三方依赖遵循各自的许可证。虎扑赛事数据、用户评论，以及截图中的头像、队标等第三方内容不属于本项目的授权范围，其权利归各自权利人所有。
-
-## 声明
-
-喵扑是独立的第三方项目，与虎扑官方无隶属关系。赛事、评分与评论内容归其各自权利人所有。
+<a href="https://www.star-history.com/#KiritoXDone/Miaopu&Date">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=KiritoXDone/Miaopu&type=Date&theme=dark&legend=bottom-right">
+<img alt="Star History Chart" src="https://api.star-history.com/svg?repos=KiritoXDone/Miaopu&type=Date&legend=bottom-right">
+</picture>
+</a>

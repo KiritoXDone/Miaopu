@@ -24,12 +24,17 @@ internal class WidgetLogoStore(private val context: Context) {
 
     fun cached(url: String?): Bitmap? {
         if (url.isNullOrBlank()) return null
+        // Fast path: check in-memory LRU cache by URL before hashing or touching the filesystem.
+        synchronized(bitmaps) {
+            bitmaps.get(url)?.let { return it }
+        }
         val file = fileFor(url)
         if (!file.isFile) return null
-        val key = cacheKey(file)
-        return synchronized(bitmaps) {
-            bitmaps.get(key) ?: BitmapFactory.decodeFile(file.path)?.also { bitmaps.put(key, it) }
+        val decoded = BitmapFactory.decodeFile(file.path) ?: return null
+        synchronized(bitmaps) {
+            bitmaps.put(url, decoded)
         }
+        return decoded
     }
 
     suspend fun load(matches: List<WidgetMatch>): Boolean = withContext(Dispatchers.IO) {
@@ -54,7 +59,7 @@ internal class WidgetLogoStore(private val context: Context) {
                                     val encoded = temporary.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                                     if (!encoded) return@withTimeoutOrNull false
                                     temporary.renameTo(destination).also { saved ->
-                                        if (saved) synchronized(bitmaps) { bitmaps.put(cacheKey(destination), bitmap) }
+                                        if (saved) synchronized(bitmaps) { bitmaps.put(url, bitmap) }
                                     }
                                 } finally {
                                     temporary.delete()
@@ -69,18 +74,22 @@ internal class WidgetLogoStore(private val context: Context) {
         }
     }
 
-    private fun cacheKey(file: File): String = "${file.absolutePath}:${file.lastModified()}:${file.length()}"
-
     private companion object {
         val loadMutex = Mutex()
         val bitmaps = object : LruCache<String, Bitmap>(1024 * 1024) {
             override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
         }
+        val HEX_CHARS = "0123456789abcdef".toCharArray()
     }
 
     private fun fileFor(url: String): File {
-        val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-        return File(directory, "$digest.png")
+        val bytes = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        val hex = CharArray(bytes.size * 2)
+        for (i in bytes.indices) {
+            val v = bytes[i].toInt() and 0xFF
+            hex[i * 2] = HEX_CHARS[v ushr 4]
+            hex[i * 2 + 1] = HEX_CHARS[v and 0x0F]
+        }
+        return File(directory, "${String(hex)}.png")
     }
 }

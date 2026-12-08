@@ -14,13 +14,12 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import dev.kiritoxd.miaopu.R
+import dev.kiritoxd.miaopu.data.FastTimeFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.roundToInt
 
 internal object WidgetRenderer {
@@ -83,9 +82,14 @@ internal object WidgetRenderer {
         views.setViewVisibility(R.id.widget_open, if (largeFont) View.GONE else View.VISIBLE)
         val refreshing = refreshStatus == WidgetRefreshStatus.RUNNING
         views.setContentDescription(R.id.widget_refresh, if (refreshing) "正在刷新赛程" else "刷新赛程")
+        val timeZone = TimeZone.getDefault()
+        val logoStore = WidgetLogoStore(context)
         val updated = if (state.updatedAt > 0) {
-            SimpleDateFormat(if (now - state.updatedAt > DAY) "MM-dd HH:mm" else "HH:mm", Locale.ROOT)
-                .format(Date(state.updatedAt))
+            if (now - state.updatedAt > DAY) {
+                FastTimeFormat.formatMMddHHmm(state.updatedAt, timeZone)
+            } else {
+                FastTimeFormat.formatHHmm(state.updatedAt, timeZone)
+            }
         } else ""
         val network = context.getSystemService(ConnectivityManager::class.java)
         val online = network.getNetworkCapabilities(network.activeNetwork)
@@ -107,7 +111,7 @@ internal object WidgetRenderer {
         })
         views.setInt(R.id.widget_empty, "setMaxLines", 3)
         if (wide) {
-            views.setTextViewText(R.id.widget_date, SimpleDateFormat("MM–dd", Locale.ROOT).format(Date(now)))
+            views.setTextViewText(R.id.widget_date, FastTimeFormat.formatMMddEnDash(now, timeZone))
             views.setViewVisibility(R.id.widget_date, if (largeFont) View.GONE else View.VISIBLE)
             views.setViewVisibility(R.id.widget_rows, if (empty) View.GONE else View.VISIBLE)
             views.removeAllViews(R.id.widget_rows)
@@ -119,7 +123,7 @@ internal object WidgetRenderer {
                     columns.setViewVisibility(emptyId, if (matches.isEmpty()) View.VISIBLE else View.GONE)
                     columns.removeAllViews(rowsId)
                     matches.take(rowCount).forEach { match ->
-                        columns.addView(rowsId, row(context, id, match, now, largeFont))
+                        columns.addView(rowsId, row(context, id, match, now, largeFont, logoStore))
                     }
                     if (matches.isNotEmpty()) repeat((rowCount - matches.size).coerceAtLeast(0)) {
                         // Keep opposing rows aligned when one section has fewer matches.
@@ -133,7 +137,7 @@ internal object WidgetRenderer {
                 views.addView(R.id.widget_rows, columns)
             } else {
                 state.matches.take(rowCount).forEach { match ->
-                    views.addView(R.id.widget_rows, row(context, id, match, now, largeFont))
+                    views.addView(R.id.widget_rows, row(context, id, match, now, largeFont, logoStore))
                 }
             }
         } else {
@@ -145,13 +149,13 @@ internal object WidgetRenderer {
             views.setViewVisibility(R.id.widget_status, if (empty) View.INVISIBLE else View.VISIBLE)
             views.setViewVisibility(R.id.widget_competition, if (empty || contentHeight < 155 || largeFont) View.GONE else View.VISIBLE)
             featuredMatch?.let { match ->
-                views.setTextViewText(R.id.widget_status, if (match.live) "● ${match.status}" else if (match.terminal) match.status else "${SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format(Date(match.startsAt))}")
+                views.setTextViewText(R.id.widget_status, if (match.live) "● ${match.status}" else if (match.terminal) match.status else FastTimeFormat.formatMMddHHmm(match.startsAt, timeZone))
                 views.textColor(context, R.id.widget_status, if (match.live) R.color.widget_accent else R.color.widget_secondary)
                 views.setTextViewText(R.id.widget_competition, match.competition.ifBlank { match.name })
                 val score = match.scoreLabel()
                 views.setTextViewText(R.id.widget_score, score)
                 views.setTextViewTextSize(R.id.widget_score, TypedValue.COMPLEX_UNIT_SP, if (compact || score.length > 6) 18f else 24f)
-                bindTeams(context, views, match, false)
+                bindTeams(views, match, false, logoStore)
                 views.setOnClickPendingIntent(R.id.widget_match_content, openDetails)
                 views.setOnClickPendingIntent(R.id.widget_status, openDetails)
                 views.setOnClickPendingIntent(R.id.widget_competition, openDetails)
@@ -161,7 +165,7 @@ internal object WidgetRenderer {
         return views
     }
 
-    private fun row(context: Context, id: Int, match: WidgetMatch, now: Long, largeFont: Boolean): RemoteViews {
+    private fun row(context: Context, id: Int, match: WidgetMatch, now: Long, largeFont: Boolean, logoStore: WidgetLogoStore): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_schedule_row)
         views.setTextViewText(R.id.widget_row_status, when {
             match.live -> if (largeFont) match.status else "● ${match.status}"
@@ -173,7 +177,7 @@ internal object WidgetRenderer {
         val score = match.scoreLabel()
         views.setTextViewText(R.id.widget_row_score, score)
         if (score.length > 6) views.setTextViewTextSize(R.id.widget_row_score, TypedValue.COMPLEX_UNIT_SP, 12f)
-        bindTeams(context, views, match, true)
+        bindTeams(views, match, true, logoStore)
         views.setContentDescription(R.id.widget_row, description(match, now, score))
         views.setOnClickPendingIntent(R.id.widget_row, WidgetIntents.open(context, id, match))
         return views
@@ -191,11 +195,10 @@ internal object WidgetRenderer {
         }
     }
 
-    private fun bindTeams(context: Context, views: RemoteViews, match: WidgetMatch, wide: Boolean) {
-        val logos = if (wide) intArrayOf(R.id.widget_row_logo_0, R.id.widget_row_logo_1) else intArrayOf(R.id.widget_logo_0, R.id.widget_logo_1)
-        val names = if (wide) intArrayOf(R.id.widget_row_team_0, R.id.widget_row_team_1) else intArrayOf(R.id.widget_team_0, R.id.widget_team_1)
-        val fallbacks = if (wide) intArrayOf(R.id.widget_row_fallback_0, R.id.widget_row_fallback_1) else intArrayOf(R.id.widget_fallback_0, R.id.widget_fallback_1)
-        val store = WidgetLogoStore(context)
+    private fun bindTeams(views: RemoteViews, match: WidgetMatch, wide: Boolean, store: WidgetLogoStore) {
+        val logos = if (wide) WIDE_LOGOS else COMPACT_LOGOS
+        val names = if (wide) WIDE_NAMES else COMPACT_NAMES
+        val fallbacks = if (wide) WIDE_FALLBACKS else COMPACT_FALLBACKS
         repeat(2) { index ->
             val team = match.teams.getOrNull(index)
             val name = team?.name?.takeIf(String::isNotBlank) ?: if (index == 0) match.name.ifBlank { "待定" } else "待定"
@@ -217,4 +220,10 @@ internal object WidgetRenderer {
     }
 
     private const val DAY = 24 * 60 * 60_000L
+    private val WIDE_LOGOS = intArrayOf(R.id.widget_row_logo_0, R.id.widget_row_logo_1)
+    private val COMPACT_LOGOS = intArrayOf(R.id.widget_logo_0, R.id.widget_logo_1)
+    private val WIDE_NAMES = intArrayOf(R.id.widget_row_team_0, R.id.widget_row_team_1)
+    private val COMPACT_NAMES = intArrayOf(R.id.widget_team_0, R.id.widget_team_1)
+    private val WIDE_FALLBACKS = intArrayOf(R.id.widget_row_fallback_0, R.id.widget_row_fallback_1)
+    private val COMPACT_FALLBACKS = intArrayOf(R.id.widget_fallback_0, R.id.widget_fallback_1)
 }

@@ -179,8 +179,8 @@ private fun rememberQuantizedGravityAngle(): State<Float> {
 private fun rememberGravityRotatedStroke(
     base: EdgeStroke,
     extraDegrees: Float,
+    gravityAngle: State<Float>,
 ): State<EdgeStroke> {
-    val gravityAngle = rememberQuantizedGravityAngle()
     return remember(gravityAngle, base, extraDegrees) {
         derivedStateOf {
             val rad = gravityAngle.value + (extraDegrees * PI / 180.0).toFloat()
@@ -216,7 +216,8 @@ internal fun IosLiquidGlassNavigationBar(
     val surfaceContainer = MiuixTheme.colorScheme.surfaceContainer
     val containerColor = if (isBlurActive) surfaceContainer.copy(alpha = 0.4f) else surfaceContainer
 
-    val tabsBackdrop = rememberLayerBackdrop()
+    val useGlass = isBlurActive && backdrop != null
+    val tabsBackdrop = if (useGlass) rememberLayerBackdrop() else null
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val animationScope = rememberCoroutineScope()
@@ -327,12 +328,25 @@ internal fun IosLiquidGlassNavigationBar(
         )
     }
 
-    // Read .value only inside draw-phase lambdas, never in composition.
+    // Share one device-tilt listener across both strokes; read .value only inside draw-phase lambdas.
     val fallbackStroke = rememberUpdatedState(iosIndicatorSpecular)
-    val baseStroke = if (isBlurActive && backdrop != null) rememberGravityRotatedStroke(iosIndicatorSpecular, extraDegrees = -45f) else fallbackStroke
-    val pillStroke = if (isBlurActive && backdrop != null) rememberGravityRotatedStroke(iosIndicatorSpecular, extraDegrees = 90f) else fallbackStroke
+    val sharedGravityAngle = if (useGlass) rememberQuantizedGravityAngle() else null
+    val baseStroke = if (sharedGravityAngle != null) {
+        rememberGravityRotatedStroke(iosIndicatorSpecular, extraDegrees = -45f, gravityAngle = sharedGravityAngle)
+    } else {
+        fallbackStroke
+    }
+    val pillStroke = if (sharedGravityAngle != null) {
+        rememberGravityRotatedStroke(iosIndicatorSpecular, extraDegrees = 90f, gravityAngle = sharedGravityAngle)
+    } else {
+        fallbackStroke
+    }
 
-    val combinedBackdrop = backdrop?.let { rememberCombinedBackdrop(it, tabsBackdrop) }
+    val combinedBackdrop = if (tabsBackdrop != null && backdrop != null) {
+        rememberCombinedBackdrop(backdrop, tabsBackdrop)
+    } else {
+        null
+    }
 
     val navBarBottomPadding = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
     val bottomPaddingValue = when (platform()) {
@@ -432,7 +446,7 @@ internal fun IosLiquidGlassNavigationBar(
                             ),
                         )
                         .then(
-                            if (isBlurActive && backdrop != null) {
+                            if (tabsBackdrop != null && backdrop != null) {
                                 Modifier.drawBackdrop(
                                     backdrop = backdrop,
                                     shape = { pillShape },
@@ -487,7 +501,7 @@ internal fun IosLiquidGlassNavigationBar(
                 )
             }
 
-            if (isBlurActive && backdrop != null) {
+            if (tabsBackdrop != null && backdrop != null) {
                 CompositionLocalProvider(
                     LocalIosTabScale provides { lerp(1f, 1.2f, dampedDrag.pressProgress) },
                     LocalContentColor provides accentColor,

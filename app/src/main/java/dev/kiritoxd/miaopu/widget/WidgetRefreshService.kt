@@ -45,7 +45,7 @@ class WidgetRefreshService : JobService() {
                 WidgetRenderer.renderAll(this@WidgetRefreshService)
                 val subscriptions = EsportSubscriptionStore(this@WidgetRefreshService).subscriptions()
                 val store = WidgetScheduleStore(this@WidgetRefreshService)
-                val concurrency = Semaphore(3)
+                val concurrency = Semaphore(6)
                 coroutineScope {
                     subscriptions.map { sport ->
                         async(Dispatchers.IO) {

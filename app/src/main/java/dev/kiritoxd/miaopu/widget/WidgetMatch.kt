@@ -1,14 +1,13 @@
 package dev.kiritoxd.miaopu.widget
 
 import dev.kiritoxd.miaopu.data.EsportCatalog
+import dev.kiritoxd.miaopu.data.FastTimeFormat
 import dev.kiritoxd.miaopu.data.MatchSummary
 import dev.kiritoxd.miaopu.data.Team
-import dev.kiritoxd.miaopu.data.isLive
-import dev.kiritoxd.miaopu.data.isTerminal
+import dev.kiritoxd.miaopu.data.isLiveStatus
+import dev.kiritoxd.miaopu.data.isTerminalStatus
 import kotlinx.serialization.Serializable
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.util.TimeZone
 
 @Serializable
 internal data class WidgetTeam(val name: String, val logoUrl: String?, val score: String?)
@@ -31,8 +30,8 @@ internal data class WidgetMatch(
 ) {
     val identity: String get() = uniqueKey.takeIf { it.isNotBlank() && it != id } ?: "$businessId:$id"
     val sportLabel: String get() = EsportCatalog.byBusinessId(businessId)?.shortTitle.orEmpty()
-    val live: Boolean get() = toModel().isLive
-    val terminal: Boolean get() = toModel().isTerminal
+    val live: Boolean get() = isLiveStatus(statusCode, status)
+    val terminal: Boolean get() = isTerminalStatus(statusCode, status)
     val hasRatings: Boolean get() = !outBizType.isNullOrBlank() && !outBizNo.isNullOrBlank()
 
     fun toModel() = MatchSummary(
@@ -59,30 +58,115 @@ internal fun MatchSummary.toWidgetMatch() = WidgetMatch(
     outBizType, outBizNo, uniqueKey,
 )
 
+private val StartsAtAsc = Comparator<WidgetMatch> { a, b -> a.startsAt.compareTo(b.startsAt) }
+private val StartsAtDesc = Comparator<WidgetMatch> { a, b -> b.startsAt.compareTo(a.startsAt) }
+
+private const val HOUR_MILLIS = 60 * 60 * 1000L
+
 /** Live first, then upcoming, then recent results. Old seasons never fill an empty card. */
 internal fun selectWidgetMatches(matches: List<WidgetMatch>, now: Long, limit: Int = 3): List<WidgetMatch> {
-    val hour = 60 * 60 * 1000L
-    val candidates = matches.filter {
-        EsportCatalog.byBusinessId(it.businessId) != null &&
-            it.startsAt in (now - 48 * hour)..(now + 7 * 24 * hour) &&
-            (!it.live || it.startsAt >= now - 12 * hour)
-    }.distinctBy(WidgetMatch::identity)
-    val live = candidates.filter(WidgetMatch::live).sortedBy(WidgetMatch::startsAt)
-    val next = candidates.filter { !it.live && !it.terminal && it.startsAt >= now }
-        .sortedBy(WidgetMatch::startsAt)
-    val recent = candidates.filter { it.terminal && it.startsAt <= now }.sortedByDescending(WidgetMatch::startsAt)
-    return (live + next + recent).take(limit.coerceAtLeast(0))
+    val maxResults = limit.coerceAtLeast(0)
+    if (maxResults == 0 || matches.isEmpty()) return emptyList()
+
+    val minStart = now - 48 * HOUR_MILLIS
+    val maxStart = now + 7 * 24 * HOUR_MILLIS
+    val minLiveStart = now - 12 * HOUR_MILLIS
+    val seen = HashSet<String>(matches.size * 2)
+    val live = ArrayList<WidgetMatch>()
+    val next = ArrayList<WidgetMatch>()
+    val recent = ArrayList<WidgetMatch>()
+
+    for (match in matches) {
+        val startsAt = match.startsAt
+        if (startsAt < minStart || startsAt > maxStart) continue
+        if (EsportCatalog.byBusinessId(match.businessId) == null) continue
+        val isLive = match.live
+        if (isLive && startsAt < minLiveStart) continue
+        if (!seen.add(match.identity)) continue
+
+        if (isLive) {
+            live.add(match)
+        } else if (match.terminal) {
+            if (startsAt <= now) recent.add(match)
+        } else if (startsAt >= now) {
+            next.add(match)
+        }
+    }
+
+    if (live.size > 1) live.sortWith(StartsAtAsc)
+    if (next.size > 1) next.sortWith(StartsAtAsc)
+    if (recent.size > 1) recent.sortWith(StartsAtDesc)
+
+    val result = ArrayList<WidgetMatch>(minOf(maxResults, live.size + next.size + recent.size))
+    for (m in live) {
+        if (result.size >= maxResults) return result
+        result.add(m)
+    }
+    for (m in next) {
+        if (result.size >= maxResults) return result
+        result.add(m)
+    }
+    for (m in recent) {
+        if (result.size >= maxResults) return result
+        result.add(m)
+    }
+    return result
 }
 
 /** Keep both sections before applying a display limit, so upcoming matches cannot crowd out history. */
 internal fun selectWidgetScheduleMatches(
     matches: List<WidgetMatch>, now: Long, sectionLimit: Int = 3,
 ): List<WidgetMatch> {
-    val candidates = selectWidgetMatches(matches, now, Int.MAX_VALUE)
     val limit = sectionLimit.coerceAtLeast(0)
-    // Preserve the existing priority for the single-match and narrow schedule widgets.
-    return candidates.filterNot(WidgetMatch::terminal).take(limit) +
-        candidates.filter(WidgetMatch::terminal).take(limit)
+    if (limit == 0 || matches.isEmpty()) return emptyList()
+
+    val minStart = now - 48 * HOUR_MILLIS
+    val maxStart = now + 7 * 24 * HOUR_MILLIS
+    val minLiveStart = now - 12 * HOUR_MILLIS
+    val seen = HashSet<String>(matches.size * 2)
+    val live = ArrayList<WidgetMatch>()
+    val next = ArrayList<WidgetMatch>()
+    val recent = ArrayList<WidgetMatch>()
+
+    for (match in matches) {
+        val startsAt = match.startsAt
+        if (startsAt < minStart || startsAt > maxStart) continue
+        if (EsportCatalog.byBusinessId(match.businessId) == null) continue
+        val isLive = match.live
+        if (isLive && startsAt < minLiveStart) continue
+        if (!seen.add(match.identity)) continue
+
+        if (isLive) {
+            live.add(match)
+        } else if (match.terminal) {
+            if (startsAt <= now) recent.add(match)
+        } else if (startsAt >= now) {
+            next.add(match)
+        }
+    }
+
+    if (live.size > 1) live.sortWith(StartsAtAsc)
+    if (next.size > 1) next.sortWith(StartsAtAsc)
+    if (recent.size > 1) recent.sortWith(StartsAtDesc)
+
+    val nonTerminalCount = minOf(limit, live.size + next.size)
+    val terminalCount = minOf(limit, recent.size)
+    val result = ArrayList<WidgetMatch>(nonTerminalCount + terminalCount)
+    var addedActive = 0
+    for (m in live) {
+        if (addedActive >= limit) break
+        result.add(m)
+        addedActive++
+    }
+    for (m in next) {
+        if (addedActive >= limit) break
+        result.add(m)
+        addedActive++
+    }
+    for (i in 0 until terminalCount) {
+        result.add(recent[i])
+    }
+    return result
 }
 
 internal fun WidgetMatch.scoreLabel(): String = when {
@@ -93,23 +177,23 @@ internal fun WidgetMatch.scoreLabel(): String = when {
 
 internal fun WidgetMatch.dateTimeLabel(now: Long): String {
     if (startsAt <= 0L) return timeLabel.ifBlank { "时间待定" }
-    val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
-    val pattern = if (dayFormat.format(Date(startsAt)) == dayFormat.format(Date(now))) "HH:mm" else "MM-dd HH:mm"
-    return SimpleDateFormat(pattern, Locale.ROOT).format(Date(startsAt))
+    val tz = TimeZone.getDefault()
+    return if (FastTimeFormat.isSameLocalDay(startsAt, now, tz)) {
+        FastTimeFormat.formatHHmm(startsAt, tz)
+    } else {
+        FastTimeFormat.formatMMddHHmm(startsAt, tz)
+    }
 }
 
 /** Calendar days in the device timezone, including DST and month/year boundaries. */
 internal fun WidgetMatch.startDayOffset(now: Long): Int {
-    fun dayIndex(timestamp: Long): Long {
-        val local = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
-        return java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
-            clear()
-            set(local.get(java.util.Calendar.YEAR), local.get(java.util.Calendar.MONTH), local.get(java.util.Calendar.DAY_OF_MONTH))
-        }.timeInMillis / 86_400_000L
-    }
-    return if (startsAt > 0) (dayIndex(startsAt) - dayIndex(now)).toInt() else 0
+    if (startsAt <= 0L) return 0
+    val tz = TimeZone.getDefault()
+    return (FastTimeFormat.localEpochDay(startsAt, tz) - FastTimeFormat.localEpochDay(now, tz)).toInt()
 }
 
-internal fun WidgetMatch.clockLabel(): String = if (startsAt > 0) {
-    SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(startsAt))
-} else timeLabel.ifBlank { "待定" }
+internal fun WidgetMatch.clockLabel(): String = if (startsAt > 0L) {
+    FastTimeFormat.formatHHmm(startsAt)
+} else {
+    timeLabel.ifBlank { "待定" }
+}

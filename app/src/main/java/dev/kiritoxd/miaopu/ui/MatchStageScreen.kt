@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.kiritoxd.miaopu.data.FastTimeFormat
 import dev.kiritoxd.miaopu.data.MatchSummary
 import dev.kiritoxd.miaopu.data.RatingStage
 import dev.kiritoxd.miaopu.data.RatingTarget
@@ -178,8 +179,9 @@ private fun StageRatingContent(
             imageUrl = detail.imageUrl,
             match = match,
         )
+        val tabNames = remember(tabs) { tabs.map { it.name } }
         TabRow(
-            tabs = tabs.map { it.name },
+            tabs = tabNames,
             selectedTabIndex = currentTabIndex,
             onTabSelected = { selectedTabIndex = it },
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -357,7 +359,7 @@ internal fun OfficialRatingTargetCard(target: RatingTarget, onClick: () -> Unit)
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = if (target.scoreCount > 0) "%.1f".format(target.scoreAverage) else "—",
+                    text = if (target.scoreCount > 0) FastTimeFormat.formatOneDecimal(target.scoreAverage) else "—",
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.End,
                     style = MiuixTheme.textStyles.title1,
@@ -391,7 +393,7 @@ internal fun OfficialRatingTargetCard(target: RatingTarget, onClick: () -> Unit)
 private fun FractionalRatingStars(scoreAverage: Double, scoreCount: Int) {
     val outlineColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     Row(Modifier.fillMaxWidth().semantics {
-        contentDescription = if (scoreCount > 0) "平均评分 %.1f 分".format(scoreAverage) else "暂无评分"
+        contentDescription = if (scoreCount > 0) "平均评分 ${FastTimeFormat.formatOneDecimal(scoreAverage)} 分" else "暂无评分"
     }, horizontalArrangement = Arrangement.SpaceBetween) {
         ratingStarFillFractions(scoreAverage, scoreCount).forEach { fraction ->
             Box(Modifier.size(12.dp)) {

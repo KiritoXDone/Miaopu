@@ -34,13 +34,13 @@ internal object WidgetUpdates {
         if (WidgetRenderer.ids(context).isNotEmpty()) enqueueRender(context)
     }
 
-    suspend fun onAppForeground(context: Context) {
-        if (WidgetRenderer.ids(context).isEmpty()) return
+    suspend fun onAppForeground(context: Context) = withContext(Dispatchers.IO) {
+        if (WidgetRenderer.ids(context).isEmpty()) return@withContext
         enqueueRender(context)
         WidgetRefreshService.enqueue(context)
     }
 
-    suspend fun subscriptionsChanged(context: Context) {
+    suspend fun subscriptionsChanged(context: Context) = withContext(Dispatchers.IO) {
         enqueueRender(context)
         WidgetRefreshService.enqueue(context)
     }

@@ -14,6 +14,8 @@ import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private val SubscriptionCategories = listOf("全部", "电竞", "篮球", "足球", "综合")
+
 @Composable
 fun SubscriptionScreen(viewModel: MiaopuViewModel) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -22,10 +24,17 @@ fun SubscriptionScreen(viewModel: MiaopuViewModel) {
     var feedback by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(feedback) { if (feedback != null) { delay(2200); feedback = null } }
     val searching = query.isNotBlank()
-    val categories = listOf("全部", "电竞", "篮球", "足球", "综合")
-    val visible = EsportCatalog.all.filter { sport ->
-        if (searching) listOf(sport.title, sport.shortTitle, sport.category.title).any { it.contains(query.trim(), ignoreCase = true) }
-        else category == 0 || sport.category == ScheduleCategory.entries[category - 1]
+    val visible = remember(query, category) {
+        val trimmed = query.trim()
+        EsportCatalog.all.filter { sport ->
+            if (trimmed.isNotEmpty()) {
+                sport.title.contains(trimmed, ignoreCase = true) ||
+                    sport.shortTitle.contains(trimmed, ignoreCase = true) ||
+                    sport.category.title.contains(trimmed, ignoreCase = true)
+            } else {
+                category == 0 || sport.category == ScheduleCategory.entries[category - 1]
+            }
+        }
     }
     val toggle: (Esport) -> Unit = { sport ->
         val subscribed = sport in viewModel.subscribedEsports
@@ -64,7 +73,7 @@ fun SubscriptionScreen(viewModel: MiaopuViewModel) {
                 }
                 item { SubscriptionHint(if (sorting) "长按拖动手柄排序，也可使用上下按钮调整" else "订阅的赛事会显示在赛程首页") }
                 item { SubscriptionHeading("发现赛事") }
-                item { DetailTabs(categories, category) { category = it } }
+                item { DetailTabs(SubscriptionCategories, category) { category = it } }
                 item { SubscriptionGroup(visible, viewModel.subscribedEsports, onToggle = toggle) }
             }
             feedback?.let { text -> item(key = "feedback") { SubscriptionHint(text, highlighted = true) } }

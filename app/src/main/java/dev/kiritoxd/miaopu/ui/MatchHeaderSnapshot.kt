@@ -1,8 +1,10 @@
 package dev.kiritoxd.miaopu.ui
 
+import androidx.compose.runtime.Immutable
 import dev.kiritoxd.miaopu.data.matchdetail.MatchAllScores
 import dev.kiritoxd.miaopu.data.matchdetail.MatchStats
 
+@Immutable
 internal data class MatchHeaderSnapshot(val summary: MatchAllScores?, val hasStatistics: Boolean)
 
 /** Resolve optional sections together before the reader can scroll through the detail body. */

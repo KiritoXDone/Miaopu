@@ -1,6 +1,8 @@
 package dev.kiritoxd.miaopu.ui
 
 import android.app.Application
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -40,17 +42,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 
+@Immutable
 sealed interface LoadState<out T> {
     data object Loading : LoadState<Nothing>
+    @Immutable
     data class Ready<T>(val value: T) : LoadState<T>
+    @Immutable
     data class Failed(val message: String, val retryable: Boolean) : LoadState<Nothing>
 }
 
+@Immutable
 sealed interface UpdateCheckState {
     data object Idle : UpdateCheckState
     data object Checking : UpdateCheckState
+    @Immutable
     data class UpToDate(val latestTag: String) : UpdateCheckState
+    @Immutable
     data class Available(val release: GitHubRelease) : UpdateCheckState
+    @Immutable
     data class Failed(val message: String) : UpdateCheckState
 }
 
@@ -64,7 +73,7 @@ class MiaopuViewModel(
     application: Application,
     private val savedStateHandle: SavedStateHandle,
 ) : AndroidViewModel(application) {
-    private val cookieSession = HupuCookieSession(application).also { it.restore() }
+    private val cookieSession = HupuCookieSession(application)
     private val adapter = HupuAdapter(cookieSession)
     private val releaseAdapter = GitHubReleaseAdapter()
     internal val matchDetail = MatchDetailController(viewModelScope, adapter::getStageRatingDetail)
@@ -100,14 +109,16 @@ class MiaopuViewModel(
             ?: MainSection.HOME,
     )
         private set
-    private var scheduleStates: Map<Esport, LoadState<Schedule>> by mutableStateOf(emptyMap())
+    // Per-esport MutableState isolates recompositions so loading one sport never invalidates other tabs.
+    private val scheduleStateHolders: Map<Esport, MutableState<LoadState<Schedule>?>> =
+        Esport.entries.associateWith { mutableStateOf(null) }
     var ratingState: LoadState<RatingDetail> by mutableStateOf(LoadState.Loading)
         private set
     var stageRatingState: LoadState<StageRatingDetail> by mutableStateOf(LoadState.Loading)
         private set
     var commentState: LoadState<CommentPage> by mutableStateOf(LoadState.Loading)
         private set
-    var isLoggedIn: Boolean by mutableStateOf(cookieSession.isAuthenticated())
+    var isLoggedIn: Boolean by mutableStateOf(cookieSession.hasStoredSessionHint())
         private set
     var isLoadingMoreComments: Boolean by mutableStateOf(false)
         private set
@@ -135,6 +146,10 @@ class MiaopuViewModel(
     private var publishCommentJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            val authenticated = cookieSession.isAuthenticatedAsync()
+            if (isLoggedIn != authenticated) isLoggedIn = authenticated
+        }
         loadSubscribedSchedules()
     }
 
@@ -176,7 +191,7 @@ class MiaopuViewModel(
     internal fun cachedScheduleFor(esport: Esport): Schedule? = schedules[esport]
 
     internal fun scheduleStateFor(esport: Esport): LoadState<Schedule> =
-        scheduleStates[esport]
+        scheduleStateHolders[esport]?.value
             ?: schedules[esport]?.let { LoadState.Ready(it) }
             ?: LoadState.Loading
 
@@ -192,9 +207,11 @@ class MiaopuViewModel(
 
         val next = if (esport in subscribedEsports) subscribedEsports - esport else subscribedEsports + esport
         val removed = subscribedEsports - next
-        removed.forEach { removedEsport -> scheduleJobs.remove(removedEsport)?.cancel() }
+        removed.forEach { removedEsport ->
+            scheduleJobs.remove(removedEsport)?.cancel()
+            scheduleStateHolders[removedEsport]?.value = null
+        }
         subscribedEsports = next
-        scheduleStates = scheduleStates.filterKeys { it in next }
         subscriptionStore.saveSubscriptions(next)
         viewModelScope.launch { WidgetUpdates.subscriptionsChanged(getApplication()) }
 
@@ -440,6 +457,7 @@ class MiaopuViewModel(
     }
 
     fun openLogin() {
+        viewModelScope.launch(Dispatchers.IO) { cookieSession.restore() }
         navigator?.push(
             AppScreen.Web(
                 title = "登录虎扑",
@@ -528,7 +546,7 @@ class MiaopuViewModel(
     }
 
     private fun updateScheduleState(esport: Esport, state: LoadState<Schedule>) {
-        scheduleStates = scheduleStates + (esport to state)
+        scheduleStateHolders[esport]?.value = state
     }
 
     private fun loadRatings(match: MatchSummary) {

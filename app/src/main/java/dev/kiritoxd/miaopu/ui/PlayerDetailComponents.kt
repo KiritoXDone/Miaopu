@@ -15,9 +15,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kiritoxd.miaopu.data.FastTimeFormat
 import dev.kiritoxd.miaopu.data.RatingTarget
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private val ScoreDistributionTiers = intArrayOf(10, 8, 6, 4, 2)
 
 @Composable
 internal fun PlayerIdentityCard(
@@ -39,7 +42,7 @@ internal fun PlayerIdentityCard(
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(if (target.scoreCount > 0) "%.1f".format(target.scoreAverage) else "—",
+                    Text(if (target.scoreCount > 0) FastTimeFormat.formatOneDecimal(target.scoreAverage) else "—",
                         fontSize = 30.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                     Text("${target.scoreCount}人评分", fontSize = 10.sp, color = colors.onSurfaceVariantSummary)
                 }
@@ -49,7 +52,7 @@ internal fun PlayerIdentityCard(
             Text("评分分布", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             val total = target.scoreDistribution.values.sum().coerceAtLeast(0)
-            listOf(10, 8, 6, 4, 2).forEach { score ->
+            ScoreDistributionTiers.forEach { score ->
                 val count = (target.scoreDistribution[score] ?: 0).coerceAtLeast(0)
                 val fraction = if (total > 0) (count.toFloat() / total).coerceIn(0f, 1f) else 0f
                 Row(Modifier.fillMaxWidth().height(19.dp).semantics { contentDescription = "$score 分，$count 人" }, verticalAlignment = Alignment.CenterVertically) {

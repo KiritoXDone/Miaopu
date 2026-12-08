@@ -6,13 +6,14 @@ import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import coil3.SingletonImageLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 internal sealed interface CommentImageSaveResult {
     data class Saved(val location: String) : CommentImageSaveResult
@@ -33,32 +34,49 @@ internal suspend fun saveCommentImage(
 }
 
 private fun saveCommentImageBlocking(context: Context, imageUrl: String): CommentImageSaveResult {
-    val connection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 15_000
-        readTimeout = 30_000
-        instanceFollowRedirects = true
-        setRequestProperty("User-Agent", "Miaopu/${Build.VERSION.SDK_INT}")
+    // Fast path: reuse Coil's already-downloaded disk cache entry instead of re-downloading.
+    SingletonImageLoader.get(context).diskCache?.openSnapshot(imageUrl)?.use { snapshot ->
+        val cachedFile = snapshot.data.toFile()
+        if (cachedFile.isFile && cachedFile.length() > 0L) {
+            val mimeType = imageMimeType(imageUrl)
+            val extension = imageExtension(mimeType)
+            val displayName = "miaopu_${System.currentTimeMillis()}.$extension"
+            return FileInputStream(cachedFile).use { input ->
+                saveImageStream(context, displayName, mimeType, input)
+            }
+        }
     }
-    return try {
-        val responseCode = connection.responseCode
+
+    val request = Request.Builder()
+        .url(imageUrl)
+        .header("User-Agent", "Miaopu/${Build.VERSION.SDK_INT}")
+        .build()
+    HupuHttpTransport.redirectableClient.newCall(request).execute().use { response ->
+        val responseCode = response.code
         check(responseCode in 200..299) { "图片下载失败（HTTP $responseCode）" }
-        val mimeType = connection.contentType
+        val body = response.body ?: error("图片内容为空")
+        val mimeType = response.header("Content-Type")
             ?.substringBefore(';')
             ?.trim()
             ?.takeIf { it.startsWith("image/") }
             ?: imageMimeType(imageUrl)
         val extension = imageExtension(mimeType)
         val displayName = "miaopu_${System.currentTimeMillis()}.$extension"
-        connection.inputStream.use { input ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                saveToMediaStore(context, displayName, mimeType) { output -> input.copyTo(output) }
-            } else {
-                saveToAppPictures(context, displayName, mimeType) { output -> input.copyTo(output) }
-            }
+        return body.byteStream().use { input ->
+            saveImageStream(context, displayName, mimeType, input)
         }
-    } finally {
-        connection.disconnect()
     }
+}
+
+private fun saveImageStream(
+    context: Context,
+    displayName: String,
+    mimeType: String,
+    input: java.io.InputStream,
+): CommentImageSaveResult = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    saveToMediaStore(context, displayName, mimeType) { output -> input.copyTo(output) }
+} else {
+    saveToAppPictures(context, displayName, mimeType) { output -> input.copyTo(output) }
 }
 
 private fun saveToMediaStore(

@@ -1,11 +1,14 @@
 package dev.kiritoxd.miaopu.data.matchdetail
 
+import androidx.compose.runtime.Immutable
 import dev.kiritoxd.miaopu.data.AdapterResult
+import dev.kiritoxd.miaopu.data.FastJsonReader
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import org.json.JSONObject
+import org.json.JSONException
 
+@Immutable
 internal data class MatchLiveScore(
     val matchId: String,
     val status: String,
@@ -20,25 +23,69 @@ internal data class MatchLiveScore(
 )
 
 internal fun parseMatchLiveScore(body: String, expectedMatchId: String): MatchLiveScore {
-    val root = JSONObject(body)
-    check(root.optBoolean("success")) { "实时比分暂时不可用" }
-    val result = root.getJSONObject("result")
-    check(result.text("matchId") == expectedMatchId) { "实时比分与当前比赛不匹配" }
-    val status = result.text("matchStatus") ?: error("实时比分缺少比赛状态")
-    val teams = result.optJSONObject("againstMatchBaseInfo")
-    val playing = status == "INPROGRESS"
+    val reader = FastJsonReader(body)
+    var success = false
+    var hasResult = false
+    var matchId: String? = null
+    var status: String? = null
+    var statusShowText: String? = null
+    var statusDesc: String? = null
+    var homeTeamId: String? = null
+    var awayTeamId: String? = null
+    var homeScore: String? = null
+    var awayScore: String? = null
+    var currentPeriodDesc: String? = null
+    var currentPeriodScoreDesc: String? = null
+    var pollTime = 30_000L
+
+    reader.readObject { key ->
+        when (key) {
+            "success" -> success = reader.nextBoolean(false)
+            "result" -> {
+                hasResult = reader.readObjectOrNull { rk ->
+                    when (rk) {
+                        "matchId" -> matchId = reader.nextTrimmedStringOrNull()
+                        "matchStatus" -> status = reader.nextTrimmedStringOrNull()
+                        "matchStatusShowText" -> statusShowText = reader.nextTrimmedStringOrNull()
+                        "matchStatusDesc" -> statusDesc = reader.nextTrimmedStringOrNull()
+                        "currentPeriodDesc" -> currentPeriodDesc = reader.nextTrimmedStringOrNull()
+                        "currentPeriodScoreDesc" -> currentPeriodScoreDesc = reader.nextTrimmedStringOrNull()
+                        "pollTime" -> pollTime = reader.nextLongOrNull() ?: 30_000L
+                        "againstMatchBaseInfo" -> {
+                            reader.readObjectOrNull { tk ->
+                                when (tk) {
+                                    "homeTeamId" -> homeTeamId = reader.nextTrimmedStringOrNull()
+                                    "awayTeamId" -> awayTeamId = reader.nextTrimmedStringOrNull()
+                                    "homeScore" -> homeScore = reader.nextTrimmedStringOrNull()
+                                    "awayScore" -> awayScore = reader.nextTrimmedStringOrNull()
+                                    else -> reader.skipValue()
+                                }
+                            }
+                        }
+                        else -> reader.skipValue()
+                    }
+                }
+            }
+            else -> reader.skipValue()
+        }
+    }
+    check(success) { "实时比分暂时不可用" }
+    if (!hasResult) throw JSONException("No value for result")
+    check(matchId == expectedMatchId) { "实时比分与当前比赛不匹配" }
+    val resolvedStatus = status ?: error("实时比分缺少比赛状态")
+    val playing = resolvedStatus == "INPROGRESS"
     return MatchLiveScore(
         matchId = expectedMatchId,
-        status = status,
-        statusText = result.text("matchStatusShowText") ?: result.text("matchStatusDesc"),
-        homeTeamId = teams?.text("homeTeamId"),
-        awayTeamId = teams?.text("awayTeamId"),
-        homeScore = teams?.text("homeScore").takeUnless { status == "NOTSTARTED" },
-        awayScore = teams?.text("awayScore").takeUnless { status == "NOTSTARTED" },
-        currentMap = result.text("currentPeriodDesc").takeIf { playing },
-        currentScore = result.text("currentPeriodScoreDesc")?.removePrefix("当前比分")?.trim()
+        status = resolvedStatus,
+        statusText = statusShowText ?: statusDesc,
+        homeTeamId = homeTeamId,
+        awayTeamId = awayTeamId,
+        homeScore = homeScore.takeUnless { resolvedStatus == "NOTSTARTED" },
+        awayScore = awayScore.takeUnless { resolvedStatus == "NOTSTARTED" },
+        currentMap = currentPeriodDesc.takeIf { playing },
+        currentScore = currentPeriodScoreDesc?.removePrefix("当前比分")?.trim()
             ?.takeIf { playing && it.isNotBlank() },
-        pollMillis = result.optLong("pollTime", 30_000L).coerceIn(5_000L, 60_000L),
+        pollMillis = pollTime.coerceIn(5_000L, 60_000L),
     )
 }
 
@@ -59,6 +106,3 @@ internal suspend fun pollMatchLiveScore(
         polling = true
     }
 }
-
-private fun JSONObject.text(key: String): String? =
-    if (isNull(key)) null else optString(key).trim().takeIf(String::isNotEmpty)

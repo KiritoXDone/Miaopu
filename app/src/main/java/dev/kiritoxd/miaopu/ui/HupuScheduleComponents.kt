@@ -40,8 +40,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.kiritoxd.miaopu.data.MatchSummary
+import kotlin.math.roundToInt
 import dev.kiritoxd.miaopu.data.ScheduleDay
 import dev.kiritoxd.miaopu.data.Team
 import dev.kiritoxd.miaopu.data.isLive
@@ -71,29 +73,10 @@ internal fun ScheduleDateScrollBar(
     var isDragging by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier) {
-        val trackHeight = (
-            maxHeight - trackPadding.calculateTopPadding() - trackPadding.calculateBottomPadding()
-            ).coerceAtLeast(0.dp)
-        val visibleFraction = if (adapter.contentSize <= 0.0) {
-            1f
-        } else {
-            (adapter.viewportSize / adapter.contentSize).toFloat().coerceIn(0f, 1f)
-        }
-        val thumbHeight = (trackHeight * visibleFraction)
-            .coerceAtLeast(ScrollBarDefaults.ThumbMinLength)
-            .coerceAtMost(trackHeight)
-        val maxScrollOffset = (adapter.contentSize - adapter.viewportSize).coerceAtLeast(0.0)
-        val scrollFraction = if (maxScrollOffset == 0.0) {
-            0f
-        } else {
-            (adapter.scrollOffset / maxScrollOffset).toFloat().coerceIn(0f, 1f)
-        }
+        val topPadding = trackPadding.calculateTopPadding()
+        val bottomPadding = trackPadding.calculateBottomPadding()
+        val trackHeight = (maxHeight - topPadding - bottomPadding).coerceAtLeast(0.dp)
         val bubbleHeight = 40.dp
-        val thumbOffset = trackPadding.calculateTopPadding() + (trackHeight - thumbHeight) * scrollFraction
-        val bubbleOffset = (thumbOffset + thumbHeight / 2 - bubbleHeight / 2).coerceIn(
-            0.dp,
-            (maxHeight - bubbleHeight).coerceAtLeast(0.dp),
-        )
 
         VerticalScrollBar(
             adapter = adapter,
@@ -161,11 +144,38 @@ internal fun ScheduleDateScrollBar(
                 },
         )
 
+        // Defer scrollOffset reads to the placement phase so normal scrolling causes zero recompositions.
         AnimatedVisibility(
             visible = isDragging && date.isNotBlank(),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = (-20).dp, y = bubbleOffset),
+                .offset {
+                    val trackHeightPx = trackHeight.toPx()
+                    val maxHeightPx = maxHeight.toPx()
+                    val topPaddingPx = topPadding.toPx()
+                    val minThumbPx = ScrollBarDefaults.ThumbMinLength.toPx()
+                    val bubbleHeightPx = bubbleHeight.toPx()
+                    val contentSize = adapter.contentSize
+                    val viewportSize = adapter.viewportSize
+                    val visibleFraction = if (contentSize <= 0.0) {
+                        1f
+                    } else {
+                        (viewportSize / contentSize).toFloat().coerceIn(0f, 1f)
+                    }
+                    val thumbHeightPx = (trackHeightPx * visibleFraction)
+                        .coerceAtLeast(minThumbPx)
+                        .coerceAtMost(trackHeightPx)
+                    val maxScrollOffset = (contentSize - viewportSize).coerceAtLeast(0.0)
+                    val scrollFraction = if (maxScrollOffset == 0.0) {
+                        0f
+                    } else {
+                        (adapter.scrollOffset / maxScrollOffset).toFloat().coerceIn(0f, 1f)
+                    }
+                    val thumbOffsetPx = topPaddingPx + (trackHeightPx - thumbHeightPx) * scrollFraction
+                    val bubbleOffsetPx = (thumbOffsetPx + thumbHeightPx / 2f - bubbleHeightPx / 2f)
+                        .coerceIn(0f, (maxHeightPx - bubbleHeightPx).coerceAtLeast(0f))
+                    IntOffset((-20).dp.roundToPx(), bubbleOffsetPx.roundToInt())
+                },
         ) {
             Card(
                 modifier = Modifier
@@ -192,6 +202,9 @@ internal fun ScheduleDateScrollBar(
     }
 }
 
+private val ScheduleCardInsideMargin = PaddingValues(horizontal = 14.dp, vertical = 13.dp)
+private val FocusDotShape = RoundedCornerShape(50)
+
 @Composable
 internal fun ScheduleDayBand(day: ScheduleDay, isFocused: Boolean) {
     Row(
@@ -205,7 +218,7 @@ internal fun ScheduleDayBand(day: ScheduleDay, isFocused: Boolean) {
             Box(
                 Modifier
                     .size(7.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(FocusDotShape)
                     .background(MiuixTheme.colorScheme.primary),
             )
             Spacer(Modifier.width(8.dp))
@@ -234,7 +247,7 @@ internal fun HupuScheduleMatchCard(match: MatchSummary, onClick: () -> Unit) {
                 role = Role.Button
                 contentDescription = "查看 ${match.name.ifBlank { match.teams.joinToString(" 对 ") { it.name } }}"
             },
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 13.dp),
+        insideMargin = ScheduleCardInsideMargin,
         cornerRadius = 16.dp,
         onClick = onClick,
         pressFeedbackType = PressFeedbackType.Sink,

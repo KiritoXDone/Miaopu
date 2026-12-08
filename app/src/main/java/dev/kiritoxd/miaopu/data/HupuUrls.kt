@@ -31,14 +31,25 @@ object HupuUrls {
     /** Legacy NBA logos use HTTP even though this image CDN supports HTTPS. */
     fun imageUrl(url: String?): String? {
         if (url.isNullOrBlank()) return null
-        val uri = runCatching { URI(url) }.getOrNull() ?: return url
-        return if (uri.scheme.equals("http", ignoreCase = true) &&
-            uri.host.equals("i11.hoopchina.com.cn", ignoreCase = true) &&
-            uri.port == -1 && uri.rawUserInfo == null
+        // Fast path: over 95% of URLs are already HTTPS or non-legacy hosts.
+        if (url.length < LEGACY_HTTP_HOST_END ||
+            !url.regionMatches(0, LEGACY_HTTP_PREFIX, 0, LEGACY_HTTP_PREFIX.length, ignoreCase = true)
         ) {
-            "https:${url.substringAfter(':')}"
-        } else url
+            return url
+        }
+        if (url.length > LEGACY_HTTP_HOST_END) {
+            val next = url[LEGACY_HTTP_HOST_END]
+            if (next != '/' && next != '?' && next != '#') return url
+        }
+        // Reject whitespace or control characters that URI(url) would reject.
+        for (index in LEGACY_HTTP_HOST_END until url.length) {
+            if (url[index] <= ' ') return url
+        }
+        return "https${url.substring(4)}"
     }
+
+    private const val LEGACY_HTTP_PREFIX = "http://i11.hoopchina.com.cn"
+    private const val LEGACY_HTTP_HOST_END = LEGACY_HTTP_PREFIX.length
 
     fun isTrustedWebUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false

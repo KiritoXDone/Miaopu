@@ -25,7 +25,6 @@ internal data class WidgetScheduleState(
 
 internal class WidgetScheduleStore(private val context: Context) {
     private val preferences = context.getSharedPreferences("miaopu_widget_schedules", Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true }
 
     fun snapshot(esport: Esport): WidgetScheduleSnapshot = try {
         preferences.getString(esport.businessId, null)?.let {
@@ -67,5 +66,8 @@ internal class WidgetScheduleStore(private val context: Context) {
         EsportSubscriptionStore(context).subscriptions().firstOrNull { it.businessId == businessId }
             ?.let(::snapshot)?.matches?.firstOrNull { it.id == matchId }
 
-    private companion object { val lock = Any() }
+    private companion object {
+        val lock = Any()
+        val json = Json { ignoreUnknownKeys = true }
+    }
 }

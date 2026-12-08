@@ -27,6 +27,7 @@ internal fun SubscriptionGroup(
 ) {
     if (sports.isEmpty()) return
     val currentMove by rememberUpdatedState(onMove)
+    val subscribedSet = remember(subscribed) { subscribed.toHashSet() }
     val rowPixels = with(LocalDensity.current) { 72.dp.toPx() }
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), cornerRadius = 18.dp, insideMargin = PaddingValues(horizontal = 12.dp)) {
         sports.forEachIndexed { index, sport -> key(sport.businessId) {
@@ -55,7 +56,7 @@ internal fun SubscriptionGroup(
                             })
                         }, contentAlignment = Alignment.Center) { Icon(LucideIcons.GripVertical, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
                 } else {
-                    val active = sport in subscribed
+                    val active = sport in subscribedSet
                     IconButton(onClick = { onToggle(sport) }, modifier = Modifier.semantics {
                         contentDescription = "${if (active) "取消订阅" else "订阅"}${sport.title}"
                     }) {

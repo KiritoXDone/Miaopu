@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 
@@ -24,9 +25,11 @@ internal fun Modifier.copyableComment(content: String, onClick: () -> Unit): Mod
 internal fun commentCopyAction(content: String): (() -> Unit)? {
     if (content.isBlank()) return null
     val context = LocalContext.current
-    return {
-        context.getSystemService(ClipboardManager::class.java)
-            .setPrimaryClip(ClipData.newPlainText("评论", content))
-        Toast.makeText(context, "评论已复制", Toast.LENGTH_SHORT).show()
+    return remember(context, content) {
+        {
+            context.getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("评论", content))
+            Toast.makeText(context, "评论已复制", Toast.LENGTH_SHORT).show()
+        }
     }
 }

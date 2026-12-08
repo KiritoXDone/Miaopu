@@ -1,32 +1,51 @@
 package dev.kiritoxd.miaopu.data
 
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
+import java.util.TreeMap
+
+private class DayAccumulator(
+    var label: String,
+    val matches: ArrayList<MatchSummary>,
+    val seenIdentities: HashSet<String>,
+)
 
 /** Merges schedules by date and chronological match order while retaining each match's esport. */
 fun mergeSchedules(schedules: Iterable<Schedule>): Schedule {
-    val days = schedules
-        .flatMap { it.days }
-        .groupBy(ScheduleDay::date)
-        .toSortedMap()
-        .map { (date, sameDateDays) ->
+    val byDate = TreeMap<String, DayAccumulator>()
+    for (schedule in schedules) {
+        for (day in schedule.days) {
+            var acc = byDate[day.date]
+            if (acc == null) {
+                val initialCapacity = day.matches.size.coerceAtLeast(4)
+                acc = DayAccumulator(
+                    label = day.label,
+                    matches = ArrayList(initialCapacity),
+                    seenIdentities = HashSet(initialCapacity * 2),
+                )
+                byDate[day.date] = acc
+            } else if (acc.label.isBlank() && day.label.isNotBlank()) {
+                acc.label = day.label
+            }
+            for (match in day.matches) {
+                if (acc.seenIdentities.add(match.scheduleIdentity)) {
+                    acc.matches.add(match)
+                }
+            }
+        }
+    }
+
+    val days = ArrayList<ScheduleDay>(byDate.size)
+    for ((date, acc) in byDate) {
+        if (acc.matches.size > 1) {
+            acc.matches.sortWith(matchTimeOrder)
+        }
+        days.add(
             ScheduleDay(
                 date = date,
-                label = sameDateDays.firstNotNullOfOrNull { day -> day.label.takeIf(String::isNotBlank) }
-                    ?: date,
-                matches = sameDateDays
-                    .flatMap(ScheduleDay::matches)
-                    .distinctBy(MatchSummary::scheduleIdentity)
-                    .sortedWith(
-                        compareBy<MatchSummary> { match ->
-                            match.startTimeMillis.takeIf { it > 0L } ?: Long.MAX_VALUE
-                        }
-                            .thenBy { match -> match.esport.ordinal }
-                            .thenBy(MatchSummary::id),
-                    ),
-            )
-        }
+                label = acc.label.ifBlank { date },
+                matches = acc.matches,
+            ),
+        )
+    }
 
     return Schedule(anchorMatchId = null, days = days)
 }
@@ -38,8 +57,11 @@ fun mergeSchedules(schedules: Iterable<Schedule>): Schedule {
 fun Schedule.homeWindowAround(nowMillis: Long): Schedule {
     if (days.isEmpty()) return this
 
-    val visibleDateKeys = dateKeysAround(nowMillis, daysBefore = 2, daysAfter = 2)
-    val visibleDays = days.filter { it.date in visibleDateKeys }
+    val visibleDateKeys = FastTimeFormat.dateKeysAround(nowMillis, daysBefore = 2, daysAfter = 2)
+    val visibleDays = ArrayList<ScheduleDay>(minOf(days.size, visibleDateKeys.size))
+    for (day in days) {
+        if (day.date in visibleDateKeys) visibleDays.add(day)
+    }
     if (visibleDays.isEmpty()) return copy(anchorMatchId = null, days = emptyList())
 
     val visibleSchedule = copy(days = visibleDays)
@@ -55,12 +77,12 @@ fun Schedule.focusInitialItemIndex(nowMillis: Long, previousMatchCount: Int = 2)
 
     val focusMatch = focusMatch(nowMillis) ?: return 0
     val retainedPreviousCount = previousMatchCount.coerceAtLeast(0)
-    val previousMatchIndices = ArrayDeque<Int>()
+    val previousMatchIndices = ArrayDeque<Int>(retainedPreviousCount + 1)
     var itemIndex = 0
 
-    days.forEach { day ->
+    for (day in days) {
         itemIndex += 1 // Date header.
-        day.matches.forEach { match ->
+        for (match in day.matches) {
             if (match.id == focusMatch.id && match.esport == focusMatch.esport) {
                 return if (retainedPreviousCount == 0) {
                     itemIndex
@@ -68,9 +90,11 @@ fun Schedule.focusInitialItemIndex(nowMillis: Long, previousMatchCount: Int = 2)
                     previousMatchIndices.firstOrNull() ?: 0
                 }
             }
-            previousMatchIndices.addLast(itemIndex)
-            while (previousMatchIndices.size > retainedPreviousCount) {
-                previousMatchIndices.removeFirst()
+            if (retainedPreviousCount > 0) {
+                previousMatchIndices.addLast(itemIndex)
+                if (previousMatchIndices.size > retainedPreviousCount) {
+                    previousMatchIndices.removeFirst()
+                }
             }
             itemIndex += 1
         }
@@ -82,7 +106,7 @@ fun Schedule.focusInitialItemIndex(nowMillis: Long, previousMatchCount: Int = 2)
 /** Uses today's schedule day first, then the current/next match day when today has no entry. */
 fun Schedule.fullScheduleInitialDayIndex(nowMillis: Long): Int {
     if (days.isEmpty()) return 0
-    val todayKey = dateKey(nowMillis)
+    val todayKey = FastTimeFormat.formatYyyyMmDd(nowMillis)
     val todayIndex = days.indexOfFirst { it.date == todayKey }
     if (todayIndex >= 0) return todayIndex
 
@@ -97,37 +121,53 @@ fun Schedule.fullScheduleInitialDayIndex(nowMillis: Long): Int {
 /** Selects the live, next, API-anchored, or latest match without trimming schedule days. */
 fun Schedule.focusMatchId(nowMillis: Long): String? = focusMatch(nowMillis)?.id
 
-private fun Schedule.focusMatch(nowMillis: Long): MatchSummary? =
-    days.flatMap(ScheduleDay::matches).let { matches ->
-        matches.filter(MatchSummary::isLive).minWithOrNull(matchTimeOrder)
-            ?: matches
-                .filter { !it.isTerminal && it.startTimeMillis >= nowMillis }
-                .minWithOrNull(matchTimeOrder)
-        ?: anchorMatchId?.let { anchor ->
-                matches.firstOrNull { it.id == anchor }
+private fun Schedule.focusMatch(nowMillis: Long): MatchSummary? {
+    val anchor = anchorMatchId
+    var bestLive: MatchSummary? = null
+    var bestUpcoming: MatchSummary? = null
+    var anchorMatch: MatchSummary? = null
+    var bestNonTerminal: MatchSummary? = null
+    var latestMatch: MatchSummary? = null
+
+    for (day in days) {
+        for (match in day.matches) {
+            if (match.isLive) {
+                if (bestLive == null || matchTimeOrder.compare(match, bestLive) < 0) {
+                    bestLive = match
+                }
             }
-            ?: matches.filterNot(MatchSummary::isTerminal).minWithOrNull(matchTimeOrder)
-            ?: matches.maxWithOrNull(matchTimeOrder)
+            val terminal = match.isTerminal
+            if (!terminal) {
+                if (match.startTimeMillis >= nowMillis) {
+                    if (bestUpcoming == null || matchTimeOrder.compare(match, bestUpcoming) < 0) {
+                        bestUpcoming = match
+                    }
+                }
+                if (bestNonTerminal == null || matchTimeOrder.compare(match, bestNonTerminal) < 0) {
+                    bestNonTerminal = match
+                }
+            }
+            if (anchorMatch == null && anchor != null && match.id == anchor) {
+                anchorMatch = match
+            }
+            if (latestMatch == null || matchTimeOrder.compare(match, latestMatch) > 0) {
+                latestMatch = match
+            }
         }
-
-private val matchTimeOrder = compareBy<MatchSummary> { match ->
-    match.startTimeMillis.takeIf { it > 0L } ?: Long.MAX_VALUE
-}
-    .thenBy { match -> match.esport.ordinal }
-    .thenBy(MatchSummary::id)
-
-private fun dateKeysAround(nowMillis: Long, daysBefore: Int, daysAfter: Int): Set<String> {
-    val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
-    val today = Calendar.getInstance().apply { timeInMillis = nowMillis }
-    return (-daysBefore..daysAfter).mapTo(linkedSetOf()) { offset ->
-        val date = today.clone() as Calendar
-        date.add(Calendar.DAY_OF_YEAR, offset)
-        formatter.format(date.time)
     }
+
+    return bestLive ?: bestUpcoming ?: anchorMatch ?: bestNonTerminal ?: latestMatch
 }
 
-private fun dateKey(nowMillis: Long): String =
-    SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(nowMillis)
+private val matchTimeOrder = Comparator<MatchSummary> { a, b ->
+    val timeA = if (a.startTimeMillis > 0L) a.startTimeMillis else Long.MAX_VALUE
+    val timeB = if (b.startTimeMillis > 0L) b.startTimeMillis else Long.MAX_VALUE
+    var cmp = timeA.compareTo(timeB)
+    if (cmp != 0) return@Comparator cmp
+    cmp = a.esport.ordinal.compareTo(b.esport.ordinal)
+    if (cmp != 0) return@Comparator cmp
+    a.id.compareTo(b.id)
+}
 
 private val MatchSummary.scheduleIdentity: String
     get() = uniqueKey.takeIf { it.isNotBlank() && it != id }

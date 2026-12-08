@@ -1,12 +1,12 @@
 package dev.kiritoxd.miaopu.data
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 
 data class GitHubRelease(
     val tagName: String,
@@ -16,37 +16,44 @@ data class GitHubRelease(
 )
 
 class GitHubReleaseAdapter {
-    suspend fun latest(): AdapterResult<GitHubRelease> = withContext(Dispatchers.IO) {
+    suspend fun latest(): AdapterResult<GitHubRelease> {
         val source = "github.release.latest"
-        val connection = (URL(LATEST_RELEASE_API).openConnection() as HttpsURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 12_000
-            instanceFollowRedirects = true
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-            setRequestProperty("User-Agent", "Miaopu-Android")
+        val request = Request.Builder()
+            .url(LATEST_RELEASE_API)
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .header("User-Agent", "Miaopu-Android")
+            .build()
+        val response = try {
+            HupuHttpTransport.execute(request, HupuHttpTransport.redirectableClient)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: IOException) {
+            return AdapterResult.failure(
+                source = source,
+                status = AdapterStatus.TRANSIENT_FAILURE,
+                message = error.message ?: "无法连接 GitHub",
+                retryable = true,
+            )
         }
-        try {
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            when {
-                status == HttpURLConnection.HTTP_NOT_FOUND -> AdapterResult.failure(
-                    source = source,
-                    status = AdapterStatus.NOT_CONFIGURED,
-                    message = "仓库暂未发布 Release",
-                    retryable = false,
-                    httpCode = status,
-                )
-                status !in 200..299 -> AdapterResult.failure(
-                    source = source,
-                    status = AdapterStatus.TRANSIENT_FAILURE,
-                    message = "GitHub 更新服务暂时不可用",
-                    retryable = true,
-                    httpCode = status,
-                )
-                else -> runCatching { parseGitHubRelease(body) }
+        val status = response.status
+        return when {
+            status == HttpURLConnection.HTTP_NOT_FOUND -> AdapterResult.failure(
+                source = source,
+                status = AdapterStatus.NOT_CONFIGURED,
+                message = "仓库暂未发布 Release",
+                retryable = false,
+                httpCode = status,
+            )
+            status !in 200..299 -> AdapterResult.failure(
+                source = source,
+                status = AdapterStatus.TRANSIENT_FAILURE,
+                message = "GitHub 更新服务暂时不可用",
+                retryable = true,
+                httpCode = status,
+            )
+            else -> withContext(Dispatchers.Default) {
+                runCatching { parseGitHubRelease(response.body) }
                     .fold(
                         onSuccess = { AdapterResult.success(source, it) },
                         onFailure = {
@@ -60,15 +67,6 @@ class GitHubReleaseAdapter {
                         },
                     )
             }
-        } catch (error: IOException) {
-            AdapterResult.failure(
-                source = source,
-                status = AdapterStatus.TRANSIENT_FAILURE,
-                message = error.message ?: "无法连接 GitHub",
-                retryable = true,
-            )
-        } finally {
-            connection.disconnect()
         }
     }
 

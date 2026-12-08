@@ -140,11 +140,13 @@ enum class ScheduleCategory(val title: String) {
 
 class ScheduleSource private constructor(
     val businessId: String,
-    introductionPattern: String,
+    introductionPattern: String?,
 ) {
-    private val introductionRegex = Regex(introductionPattern, RegexOption.IGNORE_CASE)
+    private val introductionRegex: Regex? = introductionPattern?.let { Regex(it, RegexOption.IGNORE_CASE) }
 
-    fun includes(introduction: String): Boolean = introductionRegex.containsMatchIn(introduction)
+    val isUnfiltered: Boolean get() = introductionRegex == null
+
+    fun includes(introduction: String): Boolean = introductionRegex?.containsMatchIn(introduction) ?: true
 
     companion object {
         internal const val COMMON_HOT_SPORTS_BUSINESS_ID = "commonhotsports"
@@ -152,12 +154,15 @@ class ScheduleSource private constructor(
         fun common(introductionPattern: String): ScheduleSource =
             ScheduleSource(COMMON_HOT_SPORTS_BUSINESS_ID, introductionPattern)
 
-        fun unfiltered(businessId: String): ScheduleSource = ScheduleSource(businessId, ".*")
+        fun unfiltered(businessId: String): ScheduleSource = ScheduleSource(businessId, null)
     }
 }
 
 object EsportCatalog {
     val all: List<Esport> = Esport.entries
+    private val byBusinessIdMap: Map<String, Esport> = HashMap<String, Esport>(all.size * 2).apply {
+        for (esport in all) put(esport.businessId, esport)
+    }
 
     fun subscriptions(savedBusinessIds: Set<String>?): Set<Esport> {
         if (savedBusinessIds == null) return all.filterTo(linkedSetOf()) { it.defaultSubscribed }
@@ -170,5 +175,5 @@ object EsportCatalog {
         return (savedOrder.mapNotNull(::byBusinessId).filter { it in subscribed } + subscribed).distinct()
     }
 
-    fun byBusinessId(id: String?): Esport? = all.firstOrNull { it.businessId == id }
+    fun byBusinessId(id: String?): Esport? = if (id == null) null else byBusinessIdMap[id]
 }

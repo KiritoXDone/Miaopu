@@ -78,19 +78,23 @@ fun MiaopuApp(viewModel: MiaopuViewModel) {
                 entry<AppScreen.Schedule>(contentKey = { it.navigationContentKey }) { ScheduleScreen(viewModel) }
                 entry<AppScreen.Subscriptions>(contentKey = { it.navigationContentKey }) { SubscriptionScreen(viewModel) }
                 entry<AppScreen.Ratings>(contentKey = { it.navigationContentKey }) { screen ->
-                    RatingsScreen(viewModel, screen.match.toModel())
+                    val match = remember(screen.match) { screen.match.toModel() }
+                    RatingsScreen(viewModel, match)
                 }
                 entry<AppScreen.Stage>(contentKey = { it.navigationContentKey }) { screen ->
+                    val match = remember(screen.match) { screen.match.toModel() }
+                    val stage = remember(screen.stage) { screen.stage.toModel() }
                     MatchStageScreen(
                         viewModel = viewModel,
-                        match = screen.match.toModel(),
-                        stage = screen.stage.toModel(),
+                        match = match,
+                        stage = stage,
                         stageNumber = screen.stageNumber,
                         showStageNumber = screen.returnToStagePicker,
                     )
                 }
                 entry<AppScreen.Comments>(contentKey = { it.navigationContentKey }) { screen ->
-                    CommentsScreen(viewModel, screen.target.toModel())
+                    val target = remember(screen.target) { screen.target.toModel() }
+                    CommentsScreen(viewModel, target)
                 }
                 entry<AppScreen.Web>(contentKey = { it.navigationContentKey }) { screen ->
                     HupuWebScreen(

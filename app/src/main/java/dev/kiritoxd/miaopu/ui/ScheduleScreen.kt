@@ -414,7 +414,7 @@ internal fun EventsContent(
     }
     val initialListIndex = remember(schedule, nowMillis) { schedule.focusInitialItemIndex(nowMillis) }
     val initialDayIndex = remember(schedule, initialListIndex) {
-        dayItemIndices.indexOfLast { it <= initialListIndex }.coerceAtLeast(0)
+        findDayIndexForItem(dayItemIndices, initialListIndex)
     }
     val savedViewport = remember(esport, schedule) { viewModel.scheduleViewport(esport) }
     val totalListItems = remember(schedule) { schedule.days.sumOf { 1 + it.matches.size } }
@@ -457,12 +457,12 @@ internal fun EventsContent(
 
     LaunchedEffect(esport, schedule, listState) {
         snapshotFlow { listState.firstVisibleItemIndex }
-            .map { itemIndex -> dayItemIndices.indexOfLast { it <= itemIndex }.coerceAtLeast(0) }
+            .map { itemIndex -> findDayIndexForItem(dayItemIndices, itemIndex) }
             .distinctUntilChanged()
             .collect { dayIndex -> selectedDayKey = schedule.days[dayIndex].date }
     }
 
-    val listContentPadding = PaddingValues(bottom = bottomPadding + 16.dp)
+    val listContentPadding = remember(bottomPadding) { PaddingValues(bottom = bottomPadding + 16.dp) }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -568,12 +568,30 @@ private fun EsportSelector(
     selectedEsport: Esport,
     onSelect: (Esport) -> Unit,
 ) {
+    val labels = remember(subscriptions) { subscriptions.map { it.shortTitle } }
     DetailTabs(
-        labels = subscriptions.map { it.shortTitle },
+        labels = labels,
         selected = subscriptions.indexOf(selectedEsport).coerceAtLeast(0),
         style = DetailTabStyle.PAGE,
         onSelect = { onSelect(subscriptions[it]) },
     )
+}
+
+private fun findDayIndexForItem(dayItemIndices: List<Int>, itemIndex: Int): Int {
+    if (dayItemIndices.isEmpty()) return 0
+    var low = 0
+    var high = dayItemIndices.lastIndex
+    var best = 0
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        if (dayItemIndices[mid] <= itemIndex) {
+            best = mid
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    return best
 }
 
 @Composable

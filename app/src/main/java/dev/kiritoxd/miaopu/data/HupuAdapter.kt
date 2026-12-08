@@ -24,7 +24,7 @@ class HupuAdapter(
     private val commonScheduleGeneration = AtomicLong()
 
     @Volatile
-    private var commonScheduleCache: CachedHttpResponse? = null
+    private var commonScheduleCache: CachedCommonSchedule? = null
 
     fun invalidateSharedScheduleCache() {
         commonScheduleGeneration.incrementAndGet()
@@ -36,15 +36,23 @@ class HupuAdapter(
             async { getScheduleSource(businessId, esport) }
         }
         val supplementalDeferreds = esport.supplementalSources.map { source ->
-            source to async { getScheduleSource(source.businessId, esport) }
+            source to async {
+                if (source.businessId == ScheduleSource.COMMON_HOT_SPORTS_BUSINESS_ID) {
+                    getCommonScheduleFiltered(esport, source)
+                } else {
+                    getScheduleSource(source.businessId, esport).let { result ->
+                        val data = result.data ?: return@let result
+                        if (source.isUnfiltered) result
+                        else result.copy(data = data.filterMatches { match -> source.includes(match.introduction) })
+                    }
+                }
+            }
         }
         val primaryResult = primaryDeferred?.await()
         val supplementalResults = supplementalDeferreds.map { (source, deferred) ->
             source to deferred.await()
         }
-        val supplementalSchedules = supplementalResults.mapNotNull { (source, result) ->
-            result.data?.filterMatches { match -> source.includes(match.introduction) }
-        }
+        val supplementalSchedules = supplementalResults.mapNotNull { (_, result) -> result.data }
         val schedules = buildList {
             primaryResult?.data?.let(::add)
             addAll(supplementalSchedules.filter { it.days.isNotEmpty() })
@@ -76,13 +84,64 @@ class HupuAdapter(
         )
     }
 
+    private suspend fun getCommonScheduleFiltered(
+        esport: Esport,
+        source: ScheduleSource,
+    ): AdapterResult<Schedule> {
+        val base = getOrFetchCommonSchedule()
+        val data = base.data ?: return base
+        return withContext(Dispatchers.Default) {
+            base.copy(
+                data = data.filterAndRetagBySource(esport, source),
+            )
+        }
+    }
+
+    private suspend fun getOrFetchCommonSchedule(): AdapterResult<Schedule> {
+        val now = System.currentTimeMillis()
+        commonScheduleCache?.takeIf { now - it.receivedAtMillis <= COMMON_SCHEDULE_CACHE_MILLIS }
+            ?.let { return it.result }
+
+        commonScheduleMutex.lock()
+        try {
+            val lockedNow = System.currentTimeMillis()
+            val lockedGeneration = commonScheduleGeneration.get()
+            commonScheduleCache?.takeIf {
+                lockedNow - it.receivedAtMillis <= COMMON_SCHEDULE_CACHE_MILLIS
+            }?.let { return it.result }
+
+            val businessId = ScheduleSource.COMMON_HOT_SPORTS_BUSINESS_ID
+            val endpoint = "${HupuUrls.SCHEDULE_BASE}/1/8.2.10/matchallapi/bff/standard/getScheduleListByTagForH5" +
+                "?businessType=common&businessId=${encode(businessId)}&datasource=navigation"
+            val response = request(endpoint)
+            val parsed = withContext(Dispatchers.Default) {
+                response.toAdapterResult("hupu.schedule.$businessId") {
+                    HupuJsonParser.schedule(it, Esport.NBA)
+                }
+            }
+            if (commonScheduleGeneration.get() == lockedGeneration) {
+                commonScheduleCache = CachedCommonSchedule(lockedNow, parsed)
+            }
+            return parsed
+        } finally {
+            commonScheduleMutex.unlock()
+        }
+    }
+
     private suspend fun getScheduleSource(
         businessId: String,
         esport: Esport,
     ): AdapterResult<Schedule> {
+        if (businessId == ScheduleSource.COMMON_HOT_SPORTS_BUSINESS_ID) {
+            val base = getOrFetchCommonSchedule()
+            val data = base.data ?: return base
+            return withContext(Dispatchers.Default) {
+                base.copy(data = data.filterAndRetag(esport) { true })
+            }
+        }
         val endpoint = "${HupuUrls.SCHEDULE_BASE}/1/8.2.10/matchallapi/bff/standard/getScheduleListByTagForH5" +
             "?businessType=common&businessId=${encode(businessId)}&datasource=navigation"
-        val response = requestSchedule(endpoint, businessId)
+        val response = request(endpoint)
         return withContext(Dispatchers.Default) {
             response.toAdapterResult("hupu.schedule.$businessId") { HupuJsonParser.schedule(it, esport) }
         }
@@ -205,7 +264,7 @@ class HupuAdapter(
 
     suspend fun submitScore(target: RatingTarget, score: Int): AdapterResult<Unit> {
         require(score in 2..10 && score % 2 == 0) { "虎扑评分必须是 2、4、6、8 或 10" }
-        if (!cookieSession.isAuthenticated()) return AdapterResult.failure(
+        if (!cookieSession.isAuthenticatedAsync()) return AdapterResult.failure(
             source = "hupu.score.write",
             status = AdapterStatus.AUTH_REQUIRED,
             message = "请先登录虎扑",
@@ -231,7 +290,7 @@ class HupuAdapter(
     suspend fun publishComment(target: RatingTarget, content: String): AdapterResult<Unit> {
         val cleaned = content.trim()
         require(cleaned.isNotEmpty()) { "评论内容不能为空" }
-        if (!cookieSession.isAuthenticated()) return AdapterResult.failure(
+        if (!cookieSession.isAuthenticatedAsync()) return AdapterResult.failure(
             source = "hupu.comment.write",
             status = AdapterStatus.AUTH_REQUIRED,
             message = "请先在“我的”中登录虎扑",
@@ -271,7 +330,7 @@ class HupuAdapter(
         baseUrl: String = "https://games.mobileapi.hupu.com/1/8.2.58",
     ): AdapterResult<Unit> {
         val source = "hupu.comment.$action"
-        if (!cookieSession.isAuthenticated()) return AdapterResult.failure(
+        if (!cookieSession.isAuthenticatedAsync()) return AdapterResult.failure(
             source, AdapterStatus.AUTH_REQUIRED, "请先登录虎扑", false,
         )
         val response = request("$baseUrl/bplcommentapi/bpl/comment/$action", "POST", body)
@@ -304,38 +363,13 @@ class HupuAdapter(
             .header("User-Agent", USER_AGENT)
             .header("reqId", UUID.randomUUID().toString())
             .header("Referer", HupuUrls.DETAIL_BASE)
-        cookieSession.cookieHeader().takeIf(String::isNotBlank)?.let { request.header("Cookie", it) }
-        request.method(method, body?.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        cookieSession.cookieHeaderAsync().takeIf(String::isNotBlank)?.let { request.header("Cookie", it) }
+        request.method(method, body?.toRequestBody(JSON_MEDIA_TYPE))
         return try {
             val response = HupuHttpTransport.execute(request.build())
             HttpResponse(response.status, response.body)
         } catch (error: IOException) {
             HttpResponse(-1, "", error.message ?: "网络连接失败")
-        }
-    }
-
-    private suspend fun requestSchedule(endpoint: String, businessId: String): HttpResponse {
-        if (businessId != ScheduleSource.COMMON_HOT_SPORTS_BUSINESS_ID) return request(endpoint)
-
-        val now = System.currentTimeMillis()
-        commonScheduleCache?.takeIf { now - it.receivedAtMillis <= COMMON_SCHEDULE_CACHE_MILLIS }
-            ?.let { return it.response }
-
-        commonScheduleMutex.lock()
-        try {
-            val lockedNow = System.currentTimeMillis()
-            val lockedGeneration = commonScheduleGeneration.get()
-            commonScheduleCache?.takeIf {
-                lockedNow - it.receivedAtMillis <= COMMON_SCHEDULE_CACHE_MILLIS
-            }?.let { return it.response }
-
-            return request(endpoint).also { response ->
-                if (commonScheduleGeneration.get() == lockedGeneration) {
-                    commonScheduleCache = CachedHttpResponse(lockedNow, response)
-                }
-            }
-        } finally {
-            commonScheduleMutex.unlock()
         }
     }
 
@@ -366,15 +400,16 @@ class HupuAdapter(
         val transportError: String? = null,
     )
 
-    private data class CachedHttpResponse(
+    private data class CachedCommonSchedule(
         val receivedAtMillis: Long,
-        val response: HttpResponse,
+        val result: AdapterResult<Schedule>,
     )
 
     private fun encode(value: String): String =
         URLEncoder.encode(value, StandardCharsets.UTF_8.toString())
 
     private companion object {
+        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14; Miaopu/1.0) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36"
         const val INLINE_REPLY_INITIAL_CURSOR = 31_507_200_000L
         const val INLINE_REPLY_PAGE_SIZE = 20
@@ -383,12 +418,61 @@ class HupuAdapter(
 }
 
 private fun Schedule.filterMatches(predicate: (MatchSummary) -> Boolean): Schedule {
-    val filteredDays = days.mapNotNull { day ->
-        day.copy(matches = day.matches.filter(predicate)).takeIf { it.matches.isNotEmpty() }
+    val anchor = anchorMatchId
+    var anchorRetained = false
+    val filteredDays = ArrayList<ScheduleDay>(days.size)
+    for (day in days) {
+        val matched = ArrayList<MatchSummary>(day.matches.size)
+        for (match in day.matches) {
+            if (predicate(match)) {
+                matched.add(match)
+                if (anchor != null && match.id == anchor) anchorRetained = true
+            }
+        }
+        if (matched.isNotEmpty()) {
+            filteredDays.add(day.copy(matches = matched))
+        }
     }
-    val retainedMatchIds = filteredDays.flatMap(ScheduleDay::matches).mapTo(hashSetOf(), MatchSummary::id)
     return copy(
-        anchorMatchId = anchorMatchId?.takeIf { it in retainedMatchIds },
+        anchorMatchId = if (anchorRetained) anchor else null,
+        days = filteredDays,
+    )
+}
+
+internal fun Schedule.filterAndRetagBySource(
+    esport: Esport,
+    source: ScheduleSource,
+): Schedule {
+    if (source.isUnfiltered) return filterAndRetag(esport) { true }
+    // Schedules repeat the same competition/round introduction across many matches; memoize regex per unique value.
+    val matchCache = HashMap<String, Boolean>(32)
+    return filterAndRetag(esport) { match ->
+        matchCache.getOrPut(match.introduction) { source.includes(match.introduction) }
+    }
+}
+
+internal fun Schedule.filterAndRetag(
+    esport: Esport,
+    predicate: (MatchSummary) -> Boolean,
+): Schedule {
+    val anchor = anchorMatchId
+    var anchorRetained = false
+    val filteredDays = ArrayList<ScheduleDay>(days.size)
+    for (day in days) {
+        val matched = ArrayList<MatchSummary>(day.matches.size)
+        for (match in day.matches) {
+            if (predicate(match)) {
+                val retagged = if (match.esport == esport) match else match.copy(esport = esport)
+                matched.add(retagged)
+                if (anchor != null && retagged.id == anchor) anchorRetained = true
+            }
+        }
+        if (matched.isNotEmpty()) {
+            filteredDays.add(day.copy(matches = matched))
+        }
+    }
+    return copy(
+        anchorMatchId = if (anchorRetained) anchor else null,
         days = filteredDays,
     )
 }

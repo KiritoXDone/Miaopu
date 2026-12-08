@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private val CommentOrderLabels = listOf("最热", "最新")
+
 @Composable
 fun CommentsScreen(viewModel: MiaopuViewModel, target: RatingTarget) {
     val currentTarget = viewModel.latestRatingTarget(target)
@@ -40,10 +42,15 @@ fun CommentsScreen(viewModel: MiaopuViewModel, target: RatingTarget) {
             publishAttempt = false
         }
     }
-    val openReplies: (HupuComment) -> Unit = { comment ->
-        replyImmediately = false
-        replyParent = comment
-        viewModel.commentReplies.open(target, comment.id)
+    val openReplies: (HupuComment) -> Unit = remember(viewModel, target) {
+        { comment ->
+            replyImmediately = false
+            replyParent = comment
+            viewModel.commentReplies.open(target, comment.id)
+        }
+    }
+    val matchLabel = remember(viewModel, target.outBizType, target.outBizNo) {
+        viewModel.commentMatchLabel()
     }
     Scaffold(containerColor = MiuixTheme.colorScheme.surface, modifier = Modifier.imePadding(), topBar = {
         SmallTopAppBar(title = "选手评分", navigationIcon = {
@@ -76,7 +83,7 @@ fun CommentsScreen(viewModel: MiaopuViewModel, target: RatingTarget) {
         LazyColumn(Modifier.fillMaxSize().padding(padding), state = listState,
             contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             item(key = "player", contentType = "player") {
-                PlayerIdentityCard(currentTarget, viewModel.commentMatchLabel(), selectedScore,
+                PlayerIdentityCard(currentTarget, matchLabel, selectedScore,
                     canSelectScore = viewModel.isLoggedIn && !viewModel.isPublishingComment,
                     onScoreChange = { selectedScore = it; showCommentInput = true }, onLogin = { if (!viewModel.isLoggedIn) viewModel.openLogin() })
             }
@@ -91,7 +98,7 @@ fun CommentsScreen(viewModel: MiaopuViewModel, target: RatingTarget) {
                     item(key = "heading", contentType = "heading") {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 18.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(if (preparing) "正在整理评论…" else "全部评论 ${state.value.totalCount}", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Box(Modifier.width(130.dp)) { DetailOrderSelector(visibleOrder, labels = listOf("最热", "最新")) { order = it } }
+                            Box(Modifier.width(130.dp)) { DetailOrderSelector(visibleOrder, labels = CommentOrderLabels) { order = it } }
                         }
                     }
                     val visibleComments = comments

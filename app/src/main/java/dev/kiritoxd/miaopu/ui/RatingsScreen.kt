@@ -16,6 +16,8 @@ import dev.kiritoxd.miaopu.data.MatchSummary
 import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private val RatingPageTabLabels = listOf("评分", "数据")
+
 @Composable
 fun RatingsScreen(viewModel: MiaopuViewModel, match: MatchSummary) {
     val detail = viewModel.matchDetail
@@ -57,6 +59,9 @@ fun RatingsScreen(viewModel: MiaopuViewModel, match: MatchSummary) {
         stageDetail?.groups.orEmpty().filter { it.targets.isNotEmpty() }
     }
     val groupNames = remember(groups) { groups.map { it.name } }
+    val groupLogos = remember(groups) { groups.map { it.logoUrl } }
+    val stageNames = remember(stages) { stages.map { it.name } }
+    val mapNames = remember(detail.maps) { detail.maps.map { it.name } }
     val selectedGroup = if (groups.isEmpty()) 0 else groupIndex.coerceIn(groups.indices)
     val targets = groups.getOrNull(selectedGroup)?.targets ?: stageDetail?.targets.orEmpty()
     // Score/count updates refresh card values without moving cards under the reader's finger.
@@ -100,7 +105,7 @@ fun RatingsScreen(viewModel: MiaopuViewModel, match: MatchSummary) {
                 return@LazyColumn
             }
             if (visibleHeader.hasStatistics) item(key = "pages") {
-                DetailTabs(listOf("评分", "数据"), activePage, style = DetailTabStyle.PAGE) { page = it }
+                DetailTabs(RatingPageTabLabels, activePage, style = DetailTabStyle.PAGE) { page = it }
             }
             if (activePage == 0) {
                 val summary = visibleHeader.summary
@@ -115,7 +120,7 @@ fun RatingsScreen(viewModel: MiaopuViewModel, match: MatchSummary) {
                             item { DetailNotice("这场比赛暂时没有可评分的选手") }
                         } else {
                             item(key = "stages") {
-                                DetailTabs(stages.map { it.name }, selectedStageIndex) { nextStage ->
+                                DetailTabs(stageNames, selectedStageIndex) { nextStage ->
                                     stageIndex = nextStage
                                     detail.loadStage(stages[nextStage])
                                 }
@@ -131,7 +136,7 @@ fun RatingsScreen(viewModel: MiaopuViewModel, match: MatchSummary) {
                                             selectedStage?.let { detail.loadStage(it, retry = true) }
                                         }
                                     }) {
-                                        DetailTabs(groupNames, selectedGroup, style = DetailTabStyle.TEAM, logos = groups.map { it.logoUrl }) { groupIndex = it }
+                                        DetailTabs(groupNames, selectedGroup, style = DetailTabStyle.TEAM, logos = groupLogos) { groupIndex = it }
                                     }
                                 }
                                 if (stagePending && groups.isEmpty()) item(key = "stage-progress") {
@@ -151,7 +156,7 @@ fun RatingsScreen(viewModel: MiaopuViewModel, match: MatchSummary) {
                 }
             } else {
                 if (detail.maps.isNotEmpty()) item(key = "maps") {
-                    DetailTabs(detail.maps.map { it.name }, detail.maps.indexOfFirst { it.id == detail.selectedMapId }.coerceAtLeast(0)) {
+                    DetailTabs(mapNames, detail.maps.indexOfFirst { it.id == detail.selectedMapId }.coerceAtLeast(0)) {
                         detail.loadStats(detail.maps[it].id)
                     }
                 }
